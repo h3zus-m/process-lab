@@ -8,8 +8,9 @@ const HEIGHT = 2160;
 const PREVIEW_SCALE = .5;
 const EXPORT_SCALE = 2;
 const STEP_COUNT = stageNames.length;
+const PREVIEW_RATE = 30;
 // A small timing margin lets a 60 Hz display render every other refresh.
-const PREVIEW_INTERVAL = 1000 / 30 - 2;
+const PREVIEW_INTERVAL = 1000 / PREVIEW_RATE - 2;
 const EXPORT_RATE = 24;
 const STEP_MS = 8500;
 const FILM_STEP_MS = [4500,4400,6400,5500,4500];
