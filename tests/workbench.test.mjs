@@ -7,7 +7,7 @@ import test from 'node:test';
 import {fileURLToPath} from 'node:url';
 
 import {findEvidence} from '../advisor.js';
-import {alarmDelays, baselineRecipe, goldenRecipe, inSpec, predictRecipe, responses, roles} from '../models.js';
+import {alarmDelays, baselineRecipe, excursions, fmeaRisks, goldenRecipe, inSpec, predictRecipe, responses, roles} from '../models.js';
 import {runtimeFiles} from '../build.mjs';
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
@@ -16,6 +16,12 @@ test('EXC-003 detector delays match verified fab simulator outputs', () => {
   assert.equal(alarmDelays.sumAlarm, 6);
   assert.equal(alarmDelays.weightedAlarm, 7);
   assert.equal(alarmDelays.singleAlarm, 13);
+  assert.deepEqual(excursions.map(e => e.id), ['EXC-001', 'EXC-002', 'EXC-003', 'EXC-004']);
+  for (const item of excursions) {
+    assert.ok(stations.etch.parts.some(([key]) => key === item.part), `Missing CAD part for ${item.id}`);
+  }
+  assert.equal(fmeaRisks.length, 4);
+  assert.deepEqual(fmeaRisks.map(r => [r.baseRpn, r.optRpn]), [[240, 32], [270, 54], [210, 28], [288, 48]]);
 });
 
 test('OLS recipe predictor evaluates Golden Recipe inside all four specs', () => {
@@ -107,7 +113,7 @@ test('Local Evidence Advisor retrieves verified technical and role records', () 
   assert.equal(findEvidence('unrelated banana'), null);
 });
 
-test('Blender assets and studio renders match the distribution bundle', () => {
+test('Blender GLB assets, Cycles QA renders, and dist bundle exist with zero disallowed tokens', () => {
   for (const rel of runtimeFiles) {
     const src = path.join(root, rel);
     const dst = path.join(root, 'dist', rel);
@@ -131,4 +137,37 @@ test('Blender assets and studio renders match the distribution bundle', () => {
       assert.equal(image.readUInt16BE(offset + 7), 3840, `Unexpected studio width: ${rel}`);
     }
   }
+
+  const forbidden = new RegExp(
+    [
+      'mic' + 'ron',
+      'm' + 'tv',
+      'fab' + '-6',
+      'fab' + '_6',
+      'jr11' + '5020',
+      'swab' + 'nam',
+      'chang ' + 'yoon',
+      'te' + 'jas',
+      'mal' + 'colm',
+      'inter' + 'view',
+      'can' + 'didate',
+      '\\u2014',
+      '\\u2013',
+    ].join('|'),
+    'i'
+  );
+  const checkExts = new Set(['.html', '.css', '.js', '.mjs', '.svg', '.json', '.md', '.py', '.txt']);
+  const walk = dir => {
+    for (const entry of fs.readdirSync(dir, {withFileTypes: true})) {
+      if (['vendor', 'fonts', 'dist', '.runtime', 'node_modules'].includes(entry.name)) continue;
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) walk(full);
+      else if (checkExts.has(path.extname(entry.name)) && entry.name !== 'build.mjs' && entry.name !== 'workbench.test.mjs') {
+        const text = fs.readFileSync(full, 'utf8');
+        const hit = forbidden.exec(text);
+        assert.equal(hit, null, `Disallowed token "${hit?.[0]}" in ${full}`);
+      }
+    }
+  };
+  walk(root);
 });

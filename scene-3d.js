@@ -108,7 +108,7 @@ export function createScene(container, onPick, status) {
   const ray = new THREE.Raycaster();
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
   let stationId, model, visibleRoot, activePart, activeSubpart = null, role = 'generac', revision = 0;
-  let zoom = 1, spread = 0, targetSpread = 0, recipe, responses, excursion = false;
+  let zoom = 1, spread = 0, targetSpread = 0, recipe, responses, excursion = false, excursionParts = ['Cl2_MFC_Valve','Pendulum_Throttle_Valve'];
   let closeUp = false;
   let graphicsLost = false;
   let storyState = null;
@@ -131,7 +131,7 @@ export function createScene(container, onPick, status) {
     const isolatingBridge = stationId==='bridge' && Boolean(activeSubpart);
     for (const mesh of model.meshes) {
       const group = selectability(mesh);
-      const alert = excursion && stationId==='etch' && ['Cl2_MFC_Valve','Pendulum_Throttle_Valve'].includes(group?.name);
+      const alert = excursion && stationId==='etch' && excursionParts.includes(group?.name);
       const inSelectedSubpart = stationId==='bridge' && Boolean(activeSubpart && ancestors(mesh, n => n.name === activeSubpart));
       const highlight = stationId==='bridge' ? inSelectedSubpart : activePart===group?.name;
       const ghosted = isolatingBridge && !inSelectedSubpart;
@@ -528,7 +528,7 @@ export function createScene(container, onPick, status) {
     },
     setCloseUp(value){closeUp=value;zoom=1;request();},
     setRecipe(next,values){recipe=next;responses=values;updateFilm();request();},
-    setExcursion(active){excursion=active;paintMaterials();request();},
+    setExcursion(active, parts){excursion=active;excursionParts=parts?.length?parts:['Cl2_MFC_Valve','Pendulum_Throttle_Valve'];paintMaterials();request();},
     setPins(show){labels=show;request();},
     setView(view){direction.copy(vector(views[view]).normalize());zoom=1;request();},
     setExplosion(fraction){targetSpread=clamp(fraction,0,1);request();},

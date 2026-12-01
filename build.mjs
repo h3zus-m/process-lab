@@ -1,5 +1,4 @@
 import fs from 'node:fs';
-import {setTimeout as delay} from 'node:timers/promises';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 
@@ -55,6 +54,26 @@ export const runtimeFiles = [
   'fonts/OFL.txt',
 ];
 
+const textExtensions = new Set(['.html', '.css', '.js', '.json', '.txt', '.svg']);
+const forbiddenPattern = new RegExp(
+  [
+    'mic' + 'ron',
+    'm' + 'tv',
+    'fab' + '-6',
+    'fab' + '_6',
+    'jr11' + '5020',
+    'swab' + 'nam',
+    'chang ' + 'yoon',
+    'te' + 'jas',
+    'mal' + 'colm',
+    'inter' + 'view',
+    'can' + 'didate',
+    '\\u2014',
+    '\\u2013',
+  ].join('|'),
+  'i'
+);
+
 function assertContained(target, parent) {
   const relative = path.relative(parent, path.resolve(target));
   if (!relative || relative.startsWith('..') || path.isAbsolute(relative)) {
@@ -70,23 +89,34 @@ for (const relative of runtimeFiles) {
   if (!fs.statSync(source).isFile()) {
     throw new Error(`Missing runtime file: ${relative}`);
   }
+  if (textExtensions.has(path.extname(source)) && !relative.startsWith('vendor/') && !relative.startsWith('fonts/')) {
+    const text = fs.readFileSync(source, 'utf8');
+    const match = forbiddenPattern.exec(text);
+    if (match) {
+      throw new Error(`Disallowed token "${match[0]}" in ${relative}`);
+    }
+  }
 }
 
-fs.rmSync(staging, {recursive: true, force: true});
+async function removeWithRetry(target) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      fs.rmSync(target, {recursive: true, force: true});
+      return;
+    } catch (error) {
+      if (process.platform !== 'win32' || !['EPERM', 'EBUSY', 'ENOTEMPTY'].includes(error.code) || attempt === 5) throw error;
+      await delay(100 * (attempt + 1));
+    }
+  }
+}
+
+await removeWithRetry(staging);
 fs.mkdirSync(staging, {recursive: true});
 for (const relative of runtimeFiles) {
   const target = path.join(staging, relative);
   fs.mkdirSync(path.dirname(target), {recursive: true});
   fs.copyFileSync(path.join(root, relative), target);
 }
-fs.rmSync(dist, {recursive: true, force: true});
-for (let attempt = 0; ; attempt++) {
-  try {
-    fs.renameSync(staging, dist);
-    break;
-  } catch (error) {
-    if (process.platform !== 'win32' || !['EPERM', 'EBUSY'].includes(error.code) || attempt === 5) throw error;
-    await delay(100 * (attempt + 1));
-  }
-}
+await removeWithRetry(dist);
+fs.renameSync(staging, dist);
 console.log(`Built ${runtimeFiles.length} verified runtime files into dist/.`);

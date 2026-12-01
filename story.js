@@ -505,7 +505,7 @@ export function mountStories({engine,current,onOpen}) {
     animation=requestAnimationFrame(tick);
   }
 
-  find('story-open').onclick=async () => {
+  async function openStory(comparisonFirst = false) {
     if (!ctx) return;
     onOpen();
     const selection=current();
@@ -526,10 +526,17 @@ export function mountStories({engine,current,onOpen}) {
     const prepared=await Promise.all([loadImage(selection.still()),...(story.figures ?? []).map(fig=>loadImage(fig.src))]);
     if (state!==showing) return;
     [showing.still,...showing.plots]=prepared;
-    go(0,0);
-    play.textContent='Play film';
+    if (comparisonFirst) {
+      comparisonView(0.5);
+    } else {
+      go(0,0);
+      play.textContent='Play film';
+    }
     updateAvailability();
-  };
+  }
+  find('story-open').onclick=() => openStory(false);
+  const compareOpen=find('compare-open');
+  if (compareOpen) compareOpen.onclick=() => openStory(true);
   dialog.addEventListener('close',() => {
     stopPlayback();
     endRecording(false);

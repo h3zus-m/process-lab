@@ -441,6 +441,88 @@ export const roles = [
 
 export const educationAndSkills = [
   { label: "M.S. Engineering Management (USC, Jan 2025 - Dec 2026)", detail: "Global Operations Management (queue bottlenecks & throughput), Decision & Risk Analysis (false hold vs. escape cost tradeoffs) and Spreadsheet Modeling (explicit constraints & sensitivity)." },
-  { label: "B.Tech. Mechanical Engineering (PDPU, Aug 2019 - May 2023)", detail: "Manufacturing Processes (plasma/thermal tools), Mechanics of Materials (film stress & bow), Total Quality Management (SPC, FMEA, 8D, DMAIC) and Optimization Techniques." },
+  { label: "B.Tech. Mechanical Engineering (Pandit Deendayal Petroleum University, PDPU, Aug 2019 - May 2023)", detail: "Manufacturing Processes (plasma/thermal tools), Mechanics of Materials (film stress & bow), Total Quality Management (SPC, FMEA, 8D, DMAIC) and Optimization Techniques." },
   { label: "Core PCS & Quantitative Stack", detail: "Statistical Process Control (SPC: Shewhart, EWMA, CUSUM, X-bar/R), Fault Detection & Classification (FDC: PCA Hotelling T-squared & Q-residuals, Random Forest), Run-to-Run (R2R) & Process Portability, Python (pandas, numpy, scipy, statsmodels, scikit-learn), SQL, JMP/R, Excel Solver, PowerShell, Arena PLM, SAP S/4HANA, SolidWorks and AutoCAD." },
+];
+
+export const excursions = [
+  {
+    id: "EXC-001",
+    tool: "ETCH-01 CHB",
+    fault: "RF match capacitor arc",
+    part: "RF_Match_Network",
+    parts: ["RF_Match_Network"],
+    recall: "100.0% (25/25)",
+    fpr: "2.62%",
+    drivers: "rf_ref_max (+15.2 sigma), rf_fwd_mean (+6.6 sigma)",
+    sqlGrain: "MAX(rf_reflected_w)",
+    summary: "Short electrical arcs inside the matching capacitor spike reflected power (+15.2 sigma). A wafer-wide mean hides quick spikes, so SQL STEP_2 aggregation keeps MAX reflected power per wafer.",
+  },
+  {
+    id: "EXC-002",
+    tool: "PECVD-01 CHA",
+    fault: "Throttle valve servo hunting",
+    part: "Pendulum_Throttle_Valve",
+    parts: ["Pendulum_Throttle_Valve"],
+    recall: "100.0% (25/25)",
+    fpr: "2.67%",
+    drivers: "throttle_mean (+42.2 sigma), press_range (+29.7 sigma)",
+    sqlGrain: "MAX - MIN(pressure_mtorr)",
+    summary: "A sticking pendulum blade swings above and below target chamber pressure. Positive and negative swings cancel out in AVG pressure, so SQL STEP_2 computes MAX - MIN pressure range (+29.7 sigma).",
+  },
+  {
+    id: "EXC-003",
+    tool: "ETCH-02 CHB",
+    fault: "Cl2 mass flow controller drift",
+    part: "Cl2_MFC_Valve",
+    parts: ["Cl2_MFC_Valve"],
+    recall: "97.0% CUSUM / 87.0% PCA",
+    fpr: "0.00% CUSUM / 3.00% PCA",
+    drivers: "cl2_flow_mean (+0.55 to +10.60 sccm)",
+    sqlGrain: "AVG(cl2_flow_sccm)",
+    summary: "Gradual chlorine valve overfeed across 8 lots (200 exposed wafers). EWMA catches it in 7 wafers and CUSUM in 6 wafers, locking the chamber at wafer 8 to protect 192 wafers ($441,600 net avoided).",
+  },
+  {
+    id: "EXC-004",
+    tool: "PECVD-01 CHB",
+    fault: "ESC backside He seal leak",
+    part: "ESC_Helium_Chuck",
+    parts: ["ESC_Helium_Chuck"],
+    recall: "100.0% (25/25)",
+    fpr: "1.75%",
+    drivers: "esc_temp_mean (+127.6 sigma), he_flow_mean (+109.2 sigma)",
+    sqlGrain: "AVG(esc_temp_c) & AVG(he_flow_sccm)",
+    summary: "Backside cooling seal degradation leaks helium into the chamber and drives electrostatic chuck temperature up (+127.6 sigma), warping etch and film uniformity across every affected wafer.",
+  },
+];
+
+export const fmeaRisks = [
+  {
+    mode: "High center-to-edge non-uniformity (> 3.15%)",
+    baseRpn: 240,
+    optRpn: 32,
+    reduction: "-86.7%",
+    control: "Golden RF 1,000 W, 2.28 Torr, 450 mils + 16.0% variance cut",
+  },
+  {
+    mode: "Out-of-window film stress (-150 to -50 MPa)",
+    baseRpn: 270,
+    optRpn: 54,
+    reduction: "-80.0%",
+    control: "SLSQP balance locking compressive stress at -109.3 MPa",
+  },
+  {
+    mode: "Refractive index drift (1.455 to 1.465)",
+    baseRpn: 210,
+    optRpn: 28,
+    reduction: "-86.7%",
+    control: "Centered SiH4/N2O ratio at 1.448 (|t| = 69.14 -> RI 1.4618)",
+  },
+  {
+    mode: "Gas-phase condensation / particle flaking",
+    baseRpn: 288,
+    optRpn: 48,
+    reduction: "-83.3%",
+    control: "Dropped chamber pressure from baseline to 2.28 Torr + purge",
+  },
 ];

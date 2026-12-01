@@ -46,7 +46,10 @@
         <div class="station-kicker"><span id="station-number"></span><i></i><span id="station-study"></span></div>
         <h1 id="station-title" tabindex="-1"></h1>
         <p id="station-description"></p>
-        <button type="button" id="story-open" aria-haspopup="dialog">Open process film</button>
+        <div class="intro-actions">
+          <button type="button" id="story-open" aria-haspopup="dialog">Open process film</button>
+          <button type="button" id="compare-open" aria-haspopup="dialog">Compare 3 phases</button>
+        </div>
       </div>
       <div id="bridge-role-picker" hidden></div>
       <div class="bench-grid">
@@ -73,7 +76,8 @@
             </div>
             <div class="component"><div class="component-head"><label class="side-label" for="part">Component inspector</label><select id="part"></select></div><p id="part-description"></p></div>
             <div id="bridge-part-picker" hidden></div>
-            <div id="bridge-capture" class="bridge-capture" hidden>
+            <details id="bridge-capture" class="bridge-capture" hidden>
+              <summary>Export 4K stills &amp; vertical frames</summary>
               <div>
                 <h3>Production stills</h3>
                 <p>The studio still has a prepared wide angle. Save your current model view for a video or a vertical reel.</p>
@@ -90,7 +94,7 @@
                 <button id="bridge-save" type="button" disabled>Save 4K live frame</button>
               </div>
               <p id="bridge-save-status" role="status"></p>
-            </div>
+            </details>
           </section>
           <section class="study-card"><div class="study-head"><h2>Study record</h2><a id="source" href="#" target="_blank" rel="noopener">Project source <svg class="icon"><use href="#i-out"/></svg></a></div>
             <dl id="metrics" class="metrics"></dl>

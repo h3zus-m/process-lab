@@ -1,6 +1,7 @@
 import {
-  alarmDelays, baselineRecipe, educationAndSkills, evidenceLinks, goldenRecipe, inSpec, knobs, leadIn,
-  lowerFlowLimit, predictRecipe, responses, roles, thresholds, trace, upperFlowLimit,
+  alarmDelays, baselineRecipe, educationAndSkills, evidenceLinks, excursions, fmeaRisks,
+  goldenRecipe, inSpec, knobs, leadIn, lowerFlowLimit, predictRecipe, responses, roles,
+  thresholds, trace, upperFlowLimit,
 } from "./models.js";
 
 const action = (root, id) => root.querySelector(`[data-action="${id}"]`);
@@ -48,6 +49,8 @@ function mountEtch(root, hooks) {
   let timer = 0;
   let mode = "drift";
   let selected = 1;
+  let activeExc = "EXC-003";
+  let pmResetEnabled = true;
   root.innerHTML = `<div class="ep-header"><p class="ep-kicker">Fault detection</p><h3>Chamber telemetry</h3></div>
     <div class="ep-tabs" aria-label="Evidence track"><button data-action="drift" aria-pressed="true">Chamber simulation</button><button data-action="benchmark" aria-pressed="false">Factory benchmark</button></div>
     <div class="ep-track"></div>`;
@@ -55,6 +58,19 @@ function mountEtch(root, hooks) {
   function stop() {
     if (timer) window.clearTimeout(timer);
     timer = 0;
+  }
+  function updateExcursionCard() {
+    const item = excursions.find(e => e.id === activeExc) || excursions[2];
+    area.querySelectorAll("[data-exc]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.exc === item.id)));
+    const box = area.querySelector("[data-exc-detail]");
+    if (!box) return;
+    box.innerHTML = `<div class="ep-row"><strong>${item.id}: ${item.fault}</strong><span class="ep-state">${item.tool}</span></div>
+      <p class="ep-exc-summary">${item.summary}</p>
+      <dl class="ep-sub-specgrid">
+        <div><dt>Z-score drivers</dt><dd>${item.drivers}</dd></div>
+        <div><dt>SQL STEP_2 grain</dt><dd>${item.sqlGrain}</dd></div>
+        <div><dt>Audit capture / FPR</dt><dd>${item.recall} | FPR ${item.fpr}</dd></div>
+      </dl>`;
   }
   function update() {
     const row = trace[leadIn + exposed - 1];
@@ -77,7 +93,10 @@ function mountEtch(root, hooks) {
   function move(value) {
     const wasActive = exposed > 0;
     exposed = Math.max(0, Math.min(200, value));
-    if (wasActive !== (exposed > 0)) hooks.setExcursion?.(exposed > 0);
+    if (wasActive !== (exposed > 0)) {
+      const item = excursions.find(e => e.id === activeExc);
+      hooks.setExcursion?.(exposed > 0, item?.parts, item?.part);
+    }
     update();
   }
   function runExcursion() {
@@ -95,6 +114,17 @@ function mountEtch(root, hooks) {
     };
     tick();
   }
+  function updatePmToggle() {
+    const btnReset = area.querySelector("[data-action='pm-reset']");
+    const readout = area.querySelector("[data-pm-readout]");
+    if (!btnReset || !readout) return;
+    btnReset.setAttribute("aria-pressed", String(pmResetEnabled));
+    btnReset.textContent = pmResetEnabled ? "Post-PM EWMA reset: ON" : "Post-PM EWMA reset: OFF";
+    readout.textContent = pmResetEnabled
+      ? "0.00% post-PM false alarms (93.5% recall, 99.4% precision) - residual chamber memory cleared on PM restart."
+      : "2.15% healthy false alarms (93.1% recall, 94.5% precision) - stale pre-PM drift biases post-PM runs.";
+    readout.dataset.warn = String(!pmResetEnabled);
+  }
   function drift() {
     area.innerHTML = `<p class="ep-intro">A valve feeds chlorine into the chamber. If it slowly overfeeds, each wafer can lose a little more material, like a tap that gradually opens wider.</p>
       <div class="ep-instrument">
@@ -104,7 +134,8 @@ function mountEtch(root, hooks) {
         <svg viewBox="0 0 310 125" class="ep-chart" role="img" aria-label="Chlorine flow per wafer"></svg>
         <div class="ep-axis">Wafers since drift began</div>
       </div>
-      <div class="ep-buttons">${btn("run-excursion", "Trigger gas drift (EXC-003)", true)}${btn("reset", "Reset")}</div>
+      <div class="ep-buttons">${btn("run-excursion", "Trigger gas drift (EXC-003)", true)}${btn("reset", "Reset")}${btn("pm-reset", "Post-PM EWMA reset: ON")}</div>
+      <p class="ep-pm-note" data-pm-readout aria-live="polite"></p>
       <label class="ep-scrub">Replay position <output data-count></output><input type="range" data-step min="0" max="200" value="0" step="1"></label>
       <div class="ep-row ep-caption"><span data-current-wafer></span><span>Simulated chamber B / etcher 02</span></div>
       <section class="ep-block"><h4>First alarm after drift starts</h4>
@@ -114,11 +145,24 @@ function mountEtch(root, hooks) {
       ].map(([name, delay]) => `<li data-delay="${delay}"><span class="ep-dot"></span><span>${name}</span><strong>${delay} wafers</strong><span class="ep-check">Waiting</span></li>`).join("")}</ul></section>
       <div class="ep-hold" data-hold hidden><h4>Modeled chamber interlock (OCAP)</h4><p>I used a weighted-average (EWMA) or multivariate (PCA) alarm to hold this chamber at wafer 8 via an out-of-control action plan (OCAP). The replay continues along the original uncontained trace so you can compare the later detectors.</p><dl class="ep-facts">
       ${small("Wafers protected", "192 / 200")}${small("Net scrap avoided", "$441,600")}${small("Detection time", "18.5 to 0.7 hours")}</dl></div>
+      <section class="ep-block ep-exc-card"><div class="ep-row"><h4>All 4 chamber excursions &amp; SQL STEP_2 grain</h4><span class="ep-state">180,000 rows</span></div>
+        <div class="ep-tabs ep-exc-tabs" role="group" aria-label="Select simulated excursion">${excursions.map(e => `<button type="button" data-exc="${e.id}" aria-pressed="${e.id === activeExc}">${e.id}</button>`).join("")}</div>
+        <div data-exc-detail aria-live="polite"></div>
+      </section>
       ${detail("What the flow and hold mean", `<p>The gas unit (standard cubic centimeters per minute, sccm) counts how much gas would occupy a given volume at standard conditions. A typical healthy wafer receives about 150 standard cubic centimeters per minute. Excursion Case 003 (EXC-003) simulates eight affected lots with injected excess flow ranging from +0.55 to +10.60 in those same units.</p><p>I averaged 12 readings during the main processing step per wafer. Zero on the chart is the first affected wafer. The vertical scale changes to fit the visible history. The dotted upper line marks unusual flow relative to the first 250 healthy wafers.</p><p>The simulator contains 180,000 time-stamped readings across 5,000 wafers. At $2,300 per wafer, preventing 192 modeled losses reduces $460,000 of exposure by $441,600. Direct containment fell from 38.0 to 11.2 hours. Including downstream queues, the full cycle fell from 178.0 to 151.2 hours.</p>`)}
       ${driftNotes}`;
     area.querySelector("[data-step]").addEventListener("input", event => { stop(); move(Number(event.target.value)); });
     action(area, "run-excursion").onclick = () => { if (timer) { stop(); update(); } else runExcursion(); };
     action(area, "reset").onclick = () => { stop(); move(0); };
+    action(area, "pm-reset").onclick = () => { pmResetEnabled = !pmResetEnabled; updatePmToggle(); };
+    area.querySelectorAll("[data-exc]").forEach(b => b.onclick = () => {
+      activeExc = b.dataset.exc;
+      const item = excursions.find(e => e.id === activeExc);
+      updateExcursionCard();
+      if (item) hooks.setExcursion?.(exposed > 0, item.parts, item.part);
+    });
+    updateExcursionCard();
+    updatePmToggle();
     update();
   }
   function benchmark() {
@@ -177,6 +221,12 @@ function mountDeposition(root, hooks) {
       </tbody></table>
       <p>Variance is the squared spread of non-uniformity across wafers, in squared percentage points. It fell 16.0%, close to the 15.95% calculated by propagating input variation through the model.</p>
       <p>The one-sided process capability index (Cpk) divides the distance to the upper limit by three typical spreads. A bigger gap gives more room for noise. First-pass yield (FPY) counts wafers meeting all four requirements simultaneously, a gain of 5.98 percentage points. Modeled failure modes and effects analysis (FMEA) risk priority numbers (RPN: severity times occurrence times detection difficulty) fell by 80.0% to 86.7% across the four failure modes.</p></section>
+    <section class="ep-block ep-proof-card"><div class="ep-row"><h4>DOE model proof &amp; FMEA RPN reduction</h4><span class="ep-state">32-run full factorial</span></div>
+      <dl class="ep-facts ep-proof-stats">
+        ${small("Power + Pressure + Interaction", "86.5% of NU%")}${small("Gas ratio (NU% vs. RI)", "p=0.0587 vs |t|=69.14")}${small("LOOCV PRESS / VIF / SW", "0.9647 / 1.00 / 0.9875")}
+      </dl>
+      <ul class="ep-fmea-list">${fmeaRisks.map(r => `<li><div class="ep-row"><strong>${r.mode}</strong><span class="ep-fmea-rpn">${r.baseRpn} -&gt; ${r.optRpn} (${r.reduction})</span></div><small>${r.control}</small></li>`).join("")}</ul>
+    </section>
     ${detail("What the controls and units mean", `${knobs.map(k => `<p><b>${k.label}.</b> ${k.help}</p>`).join("")}${responses.map(r => `<p><b>${r.label}.</b> ${r.help}</p>`).join("")}`)}
     ${detail("Why the settings work together", `<p>Using a design of experiments (DOE) plan, I tested both ends of five settings in all 32 combinations, like baking every combination of two oven temperatures and two shelf heights. I used ordinary least squares (OLS) to fit the model by minimizing squared gaps between measured and predicted film properties.</p>
       <p>Analysis of variance (ANOVA) attributed 86.5% of the observed non-uniformity variation to power, pressure and their interaction. An interaction means changing power has a different effect depending on pressure.</p>
@@ -312,6 +362,10 @@ function mountBridge(root, hooks) {
           <dl class="ep-kpi-strip">${(role.kpis || []).map(([val, lbl, sub]) =>
             `<div class="ep-kpi-cell"><dt>${lbl}</dt><dd>${val}</dd><small>${sub}</small></div>`
           ).join("")}</dl>
+          <div class="ep-dossier-actions">
+            <button type="button" class="ep-button ep-primary" data-trigger="story-open">Play 5-stage sequence</button>
+            <button type="button" class="ep-button" data-trigger="compare-open">Compare 3 phases</button>
+          </div>
         </header>
 
         ${buildBridgeSvg(role.chart)}
@@ -402,6 +456,7 @@ function mountBridge(root, hooks) {
       });
       dossierButtons.forEach(btn => btn.onclick = () => { activeDossier = btn.dataset.dossierTab; updateDossier(); });
       pillarButtons.forEach(btn => btn.onclick = () => { activePillar = btn.dataset.pillar; updatePillars(); });
+      detailPanel.querySelectorAll("[data-trigger]").forEach(btn => btn.onclick = () => document.getElementById(btn.dataset.trigger)?.click());
       updateSubparts();
       updateDossier();
       updatePillars();

@@ -139,7 +139,10 @@ function openStation(next,writeHash=false) {
       if (usingStill) refreshStill();
     },
     setRecipe(recipe,responses){engine?.setRecipe(recipe,responses);},
-    setExcursion(active){engine?.setExcursion(active);if (active) inspect('Cl2_MFC_Valve');},
+    setExcursion(active, parts, primaryPart){
+      engine?.setExcursion(active, parts);
+      if (active) inspect(primaryPart || 'Cl2_MFC_Valve');
+    },
   });
   addProjectFigures(id,$('station-panel'));
 }

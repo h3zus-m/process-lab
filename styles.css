@@ -45,6 +45,8 @@ h1,h2,h3,p,dl,dd{margin:0}
 .intro p{font-size:13px;line-height:1.65;color:var(--muted);max-width:900px}
 .bench-grid{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(325px,1fr);align-items:start;gap:18px}
 .hardware-column{display:grid;gap:16px;min-width:0}
+@media(min-width:961px){.hardware-column{position:sticky;top:16px}}
+.intro-actions{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
 .viewer-card,.study-card{border:1px solid var(--border);border-radius:10px;overflow:hidden;background:var(--panel)}
 .viewer-head,.study-head,.dialog-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .viewer-head{height:48px;padding:0 17px;border-bottom:1px solid var(--border)}
