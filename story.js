@@ -8,7 +8,8 @@ const HEIGHT = 2160;
 const PREVIEW_SCALE = .5;
 const EXPORT_SCALE = 2;
 const STEP_COUNT = stageNames.length;
-const PREVIEW_RATE = 12;
+// A small timing margin lets a 60 Hz display render every other refresh.
+const PREVIEW_INTERVAL = 1000 / 30 - 2;
 const EXPORT_RATE = 24;
 const STEP_MS = 8500;
 const FILM_STEP_MS = [4500,4400,6400,5500,4500];
@@ -501,7 +502,7 @@ export function mountStories({engine,current,onOpen}) {
       if (!state) return;
       start ||= now;
       const {index,progress,done}=frameAt(now-start,timings,startAt);
-      if (now-last>=1000/PREVIEW_RATE || index!==state.index || done) {
+      if (now-last>=PREVIEW_INTERVAL || index!==state.index || done) {
         last=now;
         if (index!==state.index) go(index,progress); else paint(progress);
       }
@@ -524,7 +525,7 @@ export function mountStories({engine,current,onOpen}) {
       if (!state) return;
       start ||= now;
       const progress=Math.min(1,(now-start)/COMPARE_MS);
-      if (now-last>=1000/PREVIEW_RATE || progress===1) {
+      if (now-last>=PREVIEW_INTERVAL || progress===1) {
         last=now;
         paintComparison(progress);
       }

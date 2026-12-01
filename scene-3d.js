@@ -8,24 +8,43 @@ const clamp = THREE.MathUtils.clamp;
 const release = new URL(import.meta.url).search;
 
 function studio(renderer) {
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 256;
-  const ctx = canvas.getContext('2d');
-  const sky = ctx.createLinearGradient(0, 0, 0, 256);
-  sky.addColorStop(0, '#c8d2dc');
-  sky.addColorStop(.45, '#465464');
-  sky.addColorStop(.54, '#131922');
-  sky.addColorStop(1, '#26313e');
-  ctx.fillStyle = sky;
-  ctx.fillRect(0,0,512,256);
-  for (const [x,y,w,h] of [[24,26,118,64],[282,42,68,96],[414,18,68,84]]) {
-    ctx.fillStyle = '#f8fafc';
-    ctx.fillRect(x,y,w,h);
+  const width = 512, height = 256;
+  const pixels = new Uint16Array(width * height * 4);
+  const softboxes = [
+    {x:.17,y:.23,width:.27,height:.20,strength:3.0,tint:[1,.96,.89]},
+    {x:.61,y:.36,width:.09,height:.43,strength:2.2,tint:[.82,.92,1]},
+    {x:.90,y:.25,width:.12,height:.28,strength:2.6,tint:[.92,.96,1]},
+  ];
+  const {smoothstep} = THREE.MathUtils;
+  const {toHalfFloat} = THREE.DataUtils;
+  const boxMask = (distance, size) => 1 - smoothstep(distance, size * .34, size * .54);
+  for (let row = 0; row < height; row++) {
+    const y = row / (height - 1);
+    const ambient = .045 + .23 * (1 - smoothstep(y, .05, .65)) + .06 * smoothstep(y,.62,1);
+    for (let column = 0; column < width; column++) {
+      const x = column / width;
+      let red = ambient * .86, green = ambient * .93, blue = ambient;
+      for (const box of softboxes) {
+        const distance = Math.abs(x - box.x);
+        const light = box.strength * boxMask(Math.min(distance, 1 - distance), box.width) *
+          boxMask(Math.abs(y - box.y), box.height);
+        red += light * box.tint[0];
+        green += light * box.tint[1];
+        blue += light * box.tint[2];
+      }
+      // Data textures start at the bottom of the environment map.
+      const offset = ((height - row - 1) * width + column) * 4;
+      pixels[offset] = toHalfFloat(red);
+      pixels[offset+1] = toHalfFloat(green);
+      pixels[offset+2] = toHalfFloat(blue);
+      pixels[offset+3] = toHalfFloat(1);
+    }
   }
-  const source = new THREE.CanvasTexture(canvas);
+  const source = new THREE.DataTexture(pixels, width, height, THREE.RGBAFormat, THREE.HalfFloatType);
   source.mapping = THREE.EquirectangularReflectionMapping;
-  source.colorSpace = THREE.SRGBColorSpace;
+  source.colorSpace = THREE.LinearSRGBColorSpace;
+  source.minFilter = source.magFilter = THREE.LinearFilter;
+  source.needsUpdate = true;
   const pmrem = new THREE.PMREMGenerator(renderer);
   const target = pmrem.fromEquirectangular(source);
   pmrem.dispose();
@@ -87,15 +106,16 @@ export function createScene(container, onPick, status) {
   const scene = new THREE.Scene();
   const environment = studio(renderer);
   scene.environment = environment.texture;
-  scene.add(new THREE.HemisphereLight(0xdbe6f5,0x334155,.95));
-  const key = new THREE.DirectionalLight(0xf8fafc,2.35);
+  scene.environmentIntensity = .82;
+  scene.add(new THREE.HemisphereLight(0xe8edf8,0x444051,.74));
+  const key = new THREE.DirectionalLight(0xfff4e8,1.85);
   key.position.set(4,8,6);
   key.castShadow = true;
   key.shadow.mapSize.set(1024,1024);
   Object.assign(key.shadow.camera,{left:-9,right:9,top:9,bottom:-9,near:.1,far:35});
   key.shadow.normalBias = .012;
   scene.add(key);
-  const rim = new THREE.DirectionalLight(0xbfd7ff,1.75);
+  const rim = new THREE.DirectionalLight(0xc8dfff,1.25);
   rim.position.set(-5,4,-4);
   scene.add(rim);
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(100,100),new THREE.ShadowMaterial({opacity:.26,depthWrite:false}));
@@ -315,9 +335,8 @@ export function createScene(container, onPick, status) {
     spread = motion.matches || Math.abs(remainder)<.001 ? targetSpread : spread+remainder*(1-Math.exp(-14*dt));
     arrange();
     frameModel(w,h);
-    const ratio = stationId === 'bridge'
-      ? Math.min(Math.max(devicePixelRatio, 1.5), 2.5, 3840 / w, 2160 / h)
-      : Math.min(devicePixelRatio, 1.65);
+    // Apply the same antialiasing budget to every assembly, including the two chambers.
+    const ratio = Math.min(Math.max(devicePixelRatio, 1.5), 2.5, 3840 / w, 2160 / h);
     setDrawSize(w,h,ratio);
     renderer.render(scene,camera);
     placePins(w,h);
@@ -371,14 +390,14 @@ export function createScene(container, onPick, status) {
       excursion = shot.value > 0;
       excursionParts = driftParts;
     }
-    if (stationId === 'deposition' && shot.coating) {
-      ({recipe, responses} = shot.coating);
-      updateFilm();
-    }
     const key = shot.part + ':' + excursion + ':' + (shot.film ?? '');
     if (storyState.shot !== key) {
       storyState.shot = key;
       paintMaterials();
+    }
+    if (stationId === 'deposition' && shot.coating) {
+      ({recipe, responses} = shot.coating);
+      updateFilm();
     }
     restoreStoryMovement();
     arrange();
@@ -432,19 +451,39 @@ export function createScene(container, onPick, status) {
     try {
       arrange();
       frameModel(width, height);
-      setDrawSize(width, height, 1);
-      const context = renderer.getContext();
-      if (context.drawingBufferWidth !== width || context.drawingBufferHeight !== height) {
-        throw new Error('The graphics device could not allocate the full-size frame.');
+      // Render large stills in tiles to keep the multisampled drawing buffer below 4K.
+      const tileWidth = Math.min(width, width >= height ? 3840 : 2160);
+      const tileHeight = Math.min(height, width >= height ? 2160 : 3840);
+      const tiled = width > tileWidth || height > tileHeight;
+      const output = tiled ? document.createElement('canvas') : canvas;
+      if (tiled) {
+        output.width = width;
+        output.height = height;
       }
-      renderer.setClearColor(0x101a29, 1);
-      renderer.render(scene, camera);
+      const composite = tiled ? output.getContext('2d', {alpha:false, willReadFrequently:true}) : null;
+      if (tiled && !composite) throw new Error('The browser could not assemble the full-size frame.');
+      renderer.setClearColor(0x1d1929, 1);
+      const context = renderer.getContext();
+      for (let y = 0; y < height; y += tileHeight) {
+        for (let x = 0; x < width; x += tileWidth) {
+          const w = Math.min(tileWidth, width - x);
+          const h = Math.min(tileHeight, height - y);
+          setDrawSize(w, h, 1);
+          if (context.drawingBufferWidth !== w || context.drawingBufferHeight !== h) {
+            throw new Error('The graphics device could not allocate the export buffer.');
+          }
+          if (tiled) camera.setViewOffset(width, height, x, y, w, h);
+          renderer.render(scene, camera);
+          if (tiled) composite.drawImage(canvas, x, y);
+        }
+      }
       return new Promise((resolve, reject) => {
-        canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('The frame could not be saved.')));
+        output.toBlob(blob => blob ? resolve(blob) : reject(new Error('The frame could not be saved.')));
       });
     } catch (error) {
       return Promise.reject(error);
     } finally {
+      camera.clearViewOffset();
       renderer.setClearColor(originalClear, originalAlpha);
       request();
     }
