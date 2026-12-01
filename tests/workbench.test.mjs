@@ -134,6 +134,28 @@ test('Banco comparison moves one tube and its fixture through distinct poses', (
   assert.deepEqual(after.movement.map(move => move.tilt ?? move.slideY),[[0,0],[0,0]]);
 });
 
+test('Every comparison close-up and animation maps to exported hardware', () => {
+  for (const [asset, cases] of [
+    ['etch-chamber-fdc', [['etch']]],
+    ['pecvd-chamber-doe', [['deposition']]],
+    ['bridge-hardware', roles.map(role=>['bridge',role.id])],
+  ]) {
+    const raw=fs.readFileSync(path.join(root,'media',asset+'.glb'));
+    const model=JSON.parse(raw.toString('utf8',20,20+raw.readUInt32LE(12)));
+    const nodes=new Set(model.nodes.map(node=>node.name));
+    for (const args of cases) {
+      const {phases}=caseStory(...args).comparison;
+      for (const phase of phases) {
+        assert.ok(nodes.has(phase.frameTarget), `Missing ${phase.frameTarget} in ${asset}`);
+        if (phase.marker) assert.ok(nodes.has(phase.marker), `Missing ${phase.marker} in ${asset}`);
+        for (const motion of [].concat(phase.movement ?? [])) {
+          assert.ok(nodes.has(motion.pivot ?? motion.part), `Missing moving part in ${asset}`);
+        }
+      }
+    }
+  }
+});
+
 test('Local Evidence Advisor retrieves verified technical and role records', () => {
   assert.equal(findEvidence('What failed on SECOM real factory data?')?.id, 'benchmark');
   assert.equal(findEvidence('Why keep gas ratio when film is flat?')?.id, 'interaction');

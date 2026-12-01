@@ -398,6 +398,9 @@ def etch():
     m.box((1.99,.02,2.51),(.53,.38,.41),"teal",.055)
     m.box((1.99,-.174,2.53),(.36,.017,.20),"black",.016)
     m.box((1.96,-.185,2.54),(.20,.008,.042),"gold",.003)
+    for x in (1.83,2.15):
+        for z in (2.39,2.65):
+            m.drum((x,-.179,z),.021,.012,"turned",Y,n=12)
     m.drum((1.99,.02,2.79),.106,.18,"black")
     m.drum((1.99,.02,2.85),.113,.065,"turned",n=8)
     for x in (1.52,2.43):
@@ -418,10 +421,15 @@ def etch():
     m.drum(pipe(1.88),.30,.38,"shell",a,bore=.20)
     m.drum(pipe(2.13),.35,.095,"turned",a,bore=.205)
     bolts(m,pipe(2.193),.285,8,axis=a,size=.033)
-    m.drum(pipe(2.03),.187,.04,"copper",(.74,-.31,.60))
     m.box((1.73,-.44,1.09),(.39,.32,.27),"teal")
     m.drum((1.73,-.44,1.28),.14,.16,"black")
     m.finish()
+    blade = group("Etch_Throttle_Pivot", exhaust, offset=pipe(2.03), pin=(0,0,0))
+    m = Mesh("Copper_Exhaust_Throttle_Blade", blade)
+    m.drum((0,0,0),.187,.04,"copper",(.74,-.31,.60),n=64)
+    m.drum((0,0,0),.031,.42,"turned",Z,n=24)
+    m.finish()
+    group("Etch_Control_View", offset=(1.51,-.36,1.63), pin=(0,0,0))
 
 
 def deposition():
@@ -444,6 +452,7 @@ def deposition():
     b.finish()
     film=group("Wafer_Film",pin=(.20,-.82,1.71),travel=(0,0,.61))
     wafer(film,1.683,True)
+    group("Coating_View", film, offset=(0,-.29,1.82), pin=(0,0,0))
     glow=group("Plasma_Glow",pin=(0,-1.02,1.93),travel=(0,0,.83))
     plasma(glow,1.73,.50)
     lid=group("Showerhead_Electrode_Gap",pin=(-.11,-1.24,2.52),travel=(0,0,1.39))
@@ -549,7 +558,11 @@ def microinverter(parent):
         for j in range(6):
             b.box((x, -.44 + j * .17, .315), (.085, .052, .035), "dark", .005)
             b.box((x + (.048 if x < 0 else -.048), -.44 + j * .17, .30), (.02, .038, .012), "copper", .002)
+    b.box((.05,.56,.306),(.26,.14,.018),"ceramic",.008)
+    for i, width in enumerate((.16,.11,.18)):
+        b.box((.043,.522+i*.036,.317),(width,.008,.004),"dark",.001)
     b.finish()
+    group("Inverter_Board_View", parent, offset=(.05,-.06,.43), pin=(0,0,0))
 
     # Gasketed cover with two banks of 19 cooling ribs and six fasteners.
     g = group("Inverter_Gasketed_Lid", parent, travel=(0, 0, .98))
@@ -679,6 +692,13 @@ def brazing(parent):
 
 
 def crawler(parent):
+    track = Mesh("Illustrative_Weld_Test_Coupon", parent)
+    for side in (-1,1):
+        track.box((.20,side*.42,-.065),(3.10,.80,.13),"teal",.020)
+    track.tube([(-1.29,0,.005),(1.70,0,.005)],.048,"shell",16)
+    for i in range(43):
+        track.drum((-1.23+i*.067,0,.032),.044,.016,"turned",n=16,rim=.008)
+    track.finish()
     # Heavy-duty anodized T-slot NDT magnetic crawler chassis + shielded DAQ telemetry pod.
     b = Mesh("Crawler_Magnetic_Drive_Chassis", parent)
     b.box((0, 0, .36), (2.06, 1.08, .12), "dark", .015)
@@ -717,6 +737,9 @@ def crawler(parent):
         lead_screw.append((.56 + .026 * math.cos(angle), -.46 + .92 * fraction,
                            .82 + .026 * math.sin(angle)))
     b.tube(lead_screw, .004, "copper", 8, False)
+    b.finish()
+    head = group("Optical_Head_Slide",g,pin=(.75,-.03,.60))
+    b = Mesh("Crawler_Optical_Sensor_and_Lens", head)
     b.box((.56, -.03, .89), (.31, .34, .14), "dark", .014)
     b.box((.56, -.03, .965), (.24, .26, .014), "gold", .004)
     b.box((.75, -.03, .75), (.21, .20, .24), "dark", .010)
@@ -733,6 +756,7 @@ def crawler(parent):
     b.drum((1.14, 0, .28), .054, .068, "copper", n=24)
     b.drum((1.14, 0, .235), .060, .018, "ceramic", n=24)
     b.finish()
+    group("Weld_Scan_View",parent,offset=(.79,-.04,.46),pin=(0,0,0))
 
 
 def calibration(parent):
@@ -749,7 +773,12 @@ def calibration(parent):
     b.tube([(.04, .04, .47), (.36, .04, .47), (.42, .20, .47), (.70, .20, .47)], .036, "copper", 16)
     b.tube([(-.82, .05, .49), (-1.02, .05, .49), (-1.02, .05, .82), (-.54, .05, .82)], .036, "turned", 16)
     b.drum((-.46, .05, .82), .050, .28, "black", X, n=20)
+    b.tube([(.53,.07,.44),(.53,-.22,.44),(.76,-.22,.44),(.76,.05,.51)],.026,"copper",16)
+    for x in (.24,.76):
+        b.box((x,-.38,.23),(.29,.13,.012),"ceramic",.006)
+        b.box((x,-.38,.238),(.17,.016,.004),"teal",.002)
     b.finish()
+    group("Pressure_Dial_View",parent,offset=(.50,.02,.93),pin=(0,0,0))
 
     # Master reference pressure comparator vs. field gauge under calibration test.
     for i, (x, hub_mat) in enumerate([(.24, "copper"), (.76, "teal")]):
@@ -779,6 +808,8 @@ def calibration(parent):
 
 
 def warehouse(parent):
+    M["warehouse_blue"] = material("Warehouse navy impact-resistant plastic", (.026,.118,.193), .02, .39)
+    M["warehouse_amber"] = material("Warehouse amber impact-resistant plastic", (.59,.31,.075), .02, .45)
     # Industrial structural steel slotted rack frame with galvanized decks & rail placards.
     b = Mesh("Pick_Face_Shelf_and_Uprights", parent)
     b.box((0, 0, .08), (2.56, 1.48, .11), "dark", .015)
@@ -791,13 +822,17 @@ def warehouse(parent):
         b.box((0, 0, z), (2.42, 1.38, .052), "shell", .008)
         b.box((0, -.685, z - .025), (2.44, .062, .095), "dark", .008)
         b.box((0, -.718, z - .025), (1.88, .008, .035), "turned", .002)
+    for x in (-.68,.68):
+        b.box((x,-.725,.222),(.28,.013,.069),"ceramic",.006)
+        b.box((x,-.735,.222),(.17,.005,.018),"gold" if x>0 else "teal",.002)
     b.finish()
+    group("Warehouse_Count_View",parent,offset=(0,-.34,.53),pin=(0,0,0))
 
     # Heavy-duty ribbed industrial ESD/HDPE totes with barcode SKU labels & internal dividers.
     for i, x in enumerate([-.56, .56]):
         g = group(("Warehouse_Count_Bin", "Warehouse_Stock_Bin")[i], parent, travel=(0, -.40 - i * .15, .28 + i * .22))
         b = Mesh(("First_Picking_Tote", "Second_Picking_Tote")[i], g)
-        tote_mat = "teal" if i == 0 else "dark"
+        tote_mat = "warehouse_blue" if i == 0 else "warehouse_amber"
         b.box((x, -.02, .33), (.92, 1.10, .072), tote_mat, .008)
         for s in (-1, 1):
             b.box((x + s * .432, 0, .50), (.054, 1.04, .34), tote_mat, .008)

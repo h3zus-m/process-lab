@@ -41,7 +41,7 @@ a{color:var(--accent)}
 .workspace{padding:34px clamp(18px,2.4vw,46px) 42px;width:100%;max-width:1800px;margin:0 auto}
 .intro{margin-bottom:24px}.station-kicker{color:var(--accent);display:flex;align-items:center;gap:10px;font-size:10.5px}.station-kicker i{width:22px;height:2px;background:linear-gradient(90deg,var(--accent),var(--violet))}.station-kicker span:last-child{color:var(--teal)}
 h1,h2,h3,p,dl,dd{margin:0}
-.intro h1{font-size:clamp(30px,2.7vw,50px);letter-spacing:-.054em;line-height:1.12;font-weight:610;margin:9px 0 8px}
+.intro h1{font-size:clamp(30px,2.7vw,50px);letter-spacing:-.037em;line-height:1.12;font-weight:660;margin:9px 0 8px}
 .intro p{font-size:13px;line-height:1.65;color:var(--muted);max-width:900px}
 .bench-grid{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(325px,1fr);align-items:start;gap:18px}
 .hardware-column{display:grid;gap:16px;min-width:0}

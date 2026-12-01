@@ -25,7 +25,7 @@ function refreshStill() {
     $('still').src = $('bridge-studio').href || './artifacts-qa/bridge-generac-studio.jpg';
     $('still').alt = $('assembly-title').textContent+' in the prepared studio view';
   } else {
-    $('still').src = './artifacts-qa/'+stations[id].asset+'-'+state+'.png';
+    $('still').src = './artifacts-qa/'+stations[id].asset+'-'+state+'.png'+release;
     $('still').alt = stations[id].title+' in the '+state+' studio view';
   }
 }
@@ -91,6 +91,7 @@ for (const [key,station] of Object.entries(stations)) {
 function resetView() {
   $('explode').value = '0';
   $('explode-value').value = '0%';
+  setPressed($('bridge-closeup'),false);
   document.querySelectorAll('[data-view]').forEach(b=>setPressed(b,b.dataset.view==='iso'));
 }
 function openStation(next,writeHash=false) {
@@ -101,8 +102,8 @@ function openStation(next,writeHash=false) {
   $('workspace').dataset.station = id;
   const rolePicker = $('bridge-role-picker');
   const partPicker = $('bridge-part-picker');
-  $('bridge-capture').hidden = id !== 'bridge';
   $('bridge-save-status').textContent = '';
+  if (id!=='bridge') $('bridge-studio').href = './artifacts-qa/'+item.asset+'-closed.png'+release;
   for (const picker of [rolePicker, partPicker]) {
     picker.hidden = id !== 'bridge';
     picker.replaceChildren();
@@ -131,11 +132,6 @@ function openStation(next,writeHash=false) {
   resetView();
   if (engine) engine.show(id);
   else displayMode('Studio still',true);
-  if (id === 'bridge') {
-    $('explode').value = '42';
-    $('explode-value').value = '42%';
-    engine?.setExplosion(.42);
-  }
   inspect(item.defaultPart);
   $('station-panel').replaceChildren();
   panel = renderStationPanel(id,$('station-panel'),{
@@ -148,12 +144,10 @@ function openStation(next,writeHash=false) {
       updateCaptureButton();
     },
     setRole(role, label){
-      if (role==='banco' || bridgeRole==='banco') {
-        const spread = role==='banco' ? 0 : .42;
-        $('explode').value = String(spread*100);
-        $('explode-value').value = $('explode').value+'%';
-        engine?.setExplosion(spread);
-      }
+      const spread = role==='generac' ? .26 : 0;
+      $('explode').value = String(spread*100);
+      $('explode-value').value = $('explode').value+'%';
+      engine?.setExplosion(spread);
       bridgeRole = role;
       $('bridge-studio').href = './artifacts-qa/bridge-'+role+'-studio.jpg'+release;
       $('bridge-save-status').textContent = '';
@@ -176,8 +170,8 @@ function openStation(next,writeHash=false) {
 }
 function updateCaptureButton() {
   const disabled = activeCapture || usingStill ||
-    $('scene').querySelector('canvas')?.dataset.loaded !== 'bridge';
-  $('bridge-closeup').disabled = disabled || !bridgePart;
+    $('scene').querySelector('canvas')?.dataset.loaded !== id;
+  $('bridge-closeup').disabled = disabled || (id==='bridge' && !bridgePart);
   $('bridge-format').disabled = disabled;
   $('bridge-save').disabled = disabled;
 }
@@ -187,9 +181,10 @@ $('bridge-closeup').addEventListener('click', () => {
   engine?.setCloseUp(enabled);
 });
 $('bridge-save').addEventListener('click', async () => {
-  const role = bridgeRole;
-  const portrait = $('bridge-format').value === 'portrait';
-  const [width, height] = portrait ? [2160, 3840] : [3840, 2160];
+  const station = id;
+  const name = id==='bridge' ? bridgeRole : id;
+  const selectionStillOpen = () => id===station && (id!=='bridge' || name===bridgeRole);
+  const [width, height] = $('bridge-format').value.split('x').map(Number);
   activeCapture = true;
   updateCaptureButton();
   $('bridge-save-status').textContent = 'Rendering your frame…';
@@ -198,12 +193,12 @@ $('bridge-save').addEventListener('click', async () => {
     const url = URL.createObjectURL(frame);
     const download = document.createElement('a');
     download.href = url;
-    download.download = `bridge-${role}-${width}x${height}.png`;
+    download.download = `${name}-hardware-${width}x${height}.png`;
     download.click();
     setTimeout(() => URL.revokeObjectURL(url), 60_000);
-    if (id === 'bridge' && role === bridgeRole) $('bridge-save-status').textContent = 'Full-size frame saved.';
+    if (selectionStillOpen()) $('bridge-save-status').textContent = 'Full-size frame saved.';
   } catch (error) {
-    if (id === 'bridge' && role === bridgeRole) $('bridge-save-status').textContent = error.message + ' Open the studio still for a full-size image.';
+    if (selectionStillOpen()) $('bridge-save-status').textContent = error.message + ' Try 4K or open the prepared studio still.';
   } finally {
     activeCapture = false;
     updateCaptureButton();
@@ -342,7 +337,7 @@ mountStories({
   engine: () => engine,
   current: () => ({
     station:id, role:bridgeRole,
-    still:() => id === 'bridge' ? $('bridge-studio').href : './artifacts-qa/'+stations[id].asset+'-closed.png',
+    still:() => $('bridge-studio').href,
   }),
   onOpen() { pauseTour(); $('tour-dialog').close(); },
 });

@@ -130,19 +130,17 @@ export function createScene(container, onPick, status) {
   }
   function paintMaterials() {
     if (!model) return;
-    const banco = stationId==='bridge' && role==='banco';
-    const isolatingBridge = stationId==='bridge' && !banco && Boolean(activeSubpart);
+    const bridge = stationId==='bridge';
     for (const mesh of model.meshes) {
       const group = selectability(mesh);
       const alert = excursion && stationId==='etch' && excursionParts.includes(group?.name);
       const inSelectedSubpart = stationId==='bridge' && Boolean(activeSubpart && ancestors(mesh, n => n.name === activeSubpart));
       const highlight = stationId==='bridge' ? inSelectedSubpart : activePart===group?.name;
-      const ghosted = isolatingBridge && !inSelectedSubpart;
-      mesh.castShadow = !ghosted && mesh.userData.materialList.every(mat => !mat.userData.restTransparent);
+      mesh.castShadow = mesh.userData.materialList.every(mat => !mat.userData.restTransparent);
       for (const mat of mesh.userData.materialList) {
-        mat.opacity = ghosted ? 0.22 : (mat.userData.restOpacity ?? 1);
-        mat.transparent = ghosted ? true : Boolean(mat.userData.restTransparent);
-        mat.depthWrite = ghosted ? false : Boolean(mat.userData.restDepthWrite ?? !mat.transparent);
+        mat.opacity = mat.userData.restOpacity ?? 1;
+        mat.transparent = Boolean(mat.userData.restTransparent);
+        mat.depthWrite = Boolean(mat.userData.restDepthWrite ?? !mat.transparent);
         if (!mat.emissive) continue;
         mat.emissive.copy(mat.userData.restEmission);
         mat.emissiveIntensity = mat.userData.restIntensity;
@@ -156,8 +154,7 @@ export function createScene(container, onPick, status) {
       }
       if (mesh.userData.cadEdgeMat) {
         mesh.userData.cadEdgeMat.color.setHex(alert ? 0xf97316 : highlight ? 0x38bdf8 : 0x94a3b8);
-        mesh.userData.cadEdgeMat.opacity = banco ? (highlight ? .17 : .035)
-          : alert ? .55 : highlight ? (stationId==='bridge' ? .46 : .34) : ghosted ? .08 : .13;
+        mesh.userData.cadEdgeMat.opacity = alert ? .48 : highlight ? (bridge ? .21 : .29) : .055;
       }
     }
   }
@@ -165,20 +162,36 @@ export function createScene(container, onPick, status) {
     if (!model || stationId!=='deposition' || !recipe || !responses) return;
     const film = model.obj.getObjectByName('Film_Surface');
     // Relief is deliberately exaggerated. The source predicts a spread, not a measured wafer map.
-    const amplitude = clamp((responses.nu-1.15)/12,.006,.27);
+    const amplitude = clamp((responses.nu-1.15)/9,.008,.32);
+    const unevenness = clamp((responses.nu-1.29)/1.52,0,1);
+    const center = new THREE.Color(0x27c1e1).lerp(new THREE.Color(0xe0acfb),unevenness);
+    const edge = new THREE.Color(0x29a8c2).lerp(new THREE.Color(0x344e9f),unevenness);
     film?.traverse(mesh => {
       if (!mesh.isMesh) return;
       const points = mesh.geometry.attributes.position;
       const rest = mesh.userData.filmRest ??= Float32Array.from(points.array);
+      let colors = mesh.geometry.getAttribute('color');
+      if (!colors) {
+        colors = new THREE.BufferAttribute(new Float32Array(points.count*3),3);
+        mesh.geometry.setAttribute('color',colors);
+      }
+      const shade = new THREE.Color();
       for (let i=0;i<points.count;i++) {
-        const radius = Math.hypot(rest[i*3],rest[i*3+2])/1.114;
+        const radius = Math.min(1,Math.hypot(rest[i*3],rest[i*3+2])/1.114);
         points.setY(i,amplitude*Math.max(0,1-radius*radius));
+        shade.copy(center).lerp(edge,radius**1.5);
+        colors.setXYZ(i,shade.r,shade.g,shade.b);
       }
       points.needsUpdate = true;
+      colors.needsUpdate = true;
       mesh.geometry.computeVertexNormals();
       mesh.geometry.computeBoundingBox();
       for (const mat of mesh.userData.materialList) {
-        mat.color.set(0x38bdf8).lerp(new THREE.Color(0xf97316),clamp((responses.nu-1.3)/2.7,0,1));
+        mat.color.set(0xffffff);
+        if (!mat.vertexColors) {
+          mat.vertexColors = true;
+          mat.needsUpdate = true;
+        }
       }
     });
     const glow = model.obj.getObjectByName('Plasma_Emission');
@@ -259,8 +272,9 @@ export function createScene(container, onPick, status) {
     }
   }
   function frameModel(w,h) {
-    const target = closeUp && activeSubpart
-      ? visibleRoot.getObjectByName(activeSubpart) ?? visibleRoot
+    const focus = stationId==='bridge' ? activeSubpart : activePart;
+    const target = closeUp && focus
+      ? visibleRoot.getObjectByName(focus) ?? visibleRoot
       : visibleRoot;
     const bounds = new THREE.Box3().setFromObject(target);
     const center = bounds.getCenter(new THREE.Vector3());
@@ -320,7 +334,7 @@ export function createScene(container, onPick, status) {
   }
   function restoreStoryMovement() {
     for (const {node,rotation,position} of storyState?.movement ?? []) {
-      node.rotation.z = rotation;
+      node.rotation.copy(rotation);
       node.position.copy(position);
     }
     if (storyState) storyState.movement = [];
@@ -371,11 +385,12 @@ export function createScene(container, onPick, status) {
     for (const motion of [].concat(shot.movement ?? [])) {
       const moved = visibleRoot.getObjectByName(motion.pivot ?? motion.part);
       if (!moved) continue;
-      storyState.movement.push({node:moved, rotation:moved.rotation.z, position:moved.position.clone()});
+      storyState.movement.push({node:moved, rotation:moved.rotation.clone(), position:moved.position.clone()});
       const [start,end] = motion.timing ?? [0,1];
       const time = clamp((progress-start)/(end-start),0,1);
       const eased = time*time*(3-2*time);
       if (motion.tilt) moved.rotation.z += THREE.MathUtils.lerp(...motion.tilt,eased);
+      if (motion.spin) moved.rotation.y += THREE.MathUtils.lerp(...motion.spin,eased);
       if (motion.travel) moved.position.z += THREE.MathUtils.lerp(...motion.travel,eased);
       if (motion.slideX) moved.position.x += THREE.MathUtils.lerp(...motion.slideX,eased);
       if (motion.slideY) moved.position.y += THREE.MathUtils.lerp(...motion.slideY,eased);
@@ -386,7 +401,7 @@ export function createScene(container, onPick, status) {
     else {
       if (joint) {
         const center = joint.getWorldPosition(new THREE.Vector3());
-        camera.position.copy(center).addScaledVector(vector([-.70,.84,1]).normalize(),30);
+        camera.position.copy(center).addScaledVector(vector(shot.view ?? [-.70,.84,1]).normalize(),30);
         camera.lookAt(center);
         const halfWidth = shot.frameSpan/2;
         const halfHeight = halfWidth*height/width;
@@ -409,7 +424,7 @@ export function createScene(container, onPick, status) {
     return {canvas, point};
   }
   function captureFrame(width, height) {
-    if (!visibleRoot || graphicsLost || stationId !== 'bridge') {
+    if (!visibleRoot || graphicsLost || storyState) {
       return Promise.reject(new Error('The live model is unavailable.'));
     }
     const originalClear = renderer.getClearColor(new THREE.Color());
@@ -467,6 +482,7 @@ export function createScene(container, onPick, status) {
     activePart = stations[id].defaultPart;
     spread = targetSpread = 0;
     zoom = 1;
+    closeUp = false;
     excursion = false;
     direction.copy(vector(views.iso).normalize());
     canvas.dataset.loaded = '';

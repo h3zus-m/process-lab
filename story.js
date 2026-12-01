@@ -184,6 +184,10 @@ function compose(ctx, story, index, progress, model, still, plot, station, scale
 
 const PHASE = {x:96, y:430, w:1188, h:792, gap:42};
 const COMPARE_MS = 6400;
+const waitForFonts = () => Promise.race([
+  document.fonts.ready,
+  new Promise(resolve=>setTimeout(resolve,1500)),
+]);
 
 function phaseModel(state, phase, progress, cacheKey) {
   if (!state.live) return null;
@@ -203,7 +207,7 @@ function phaseModel(state, phase, progress, cacheKey) {
 function drawPhase(ctx, state, phase, index, progress) {
   const x=PHASE.x+index*(PHASE.w+PHASE.gap), {y,w,h}=PHASE;
   const work=index===1;
-  type(ctx,phase.label.toUpperCase(),x,y-39,46,'#552bb8',750);
+  type(ctx,phase.label.toUpperCase(),x,y-39,50,'#552bb8',750);
   fill(ctx,work?'#231c35':'#171325',x,y,w,h);
   const model=phaseModel(state,phase,work ? progress : 1,work ? null : index);
   if (model) {
@@ -236,8 +240,8 @@ function drawPhase(ctx, state, phase, index, progress) {
     fill(ctx,'#d0b7ff',x,y+h-13,w*progress,13);
   }
   fill(ctx,'#fff',x,y+h,w,378);
-  let line=wrap(ctx,phase.title,x+40,y+h+75,w-80,49,56,'#171320',750);
-  line=wrap(ctx,phase.text,x+40,line+12,w-80,43,52,'#554c62',500);
+  let line=wrap(ctx,phase.title,x+40,y+h+75,w-80,52,59,'#171320',750);
+  line=wrap(ctx,phase.text,x+40,line+12,w-80,45,54,'#554c62',500);
   if (state.station==='deposition') {
     const value=measureRecipe(work?progress:phase.value).responses.nu.toFixed(2);
     type(ctx,value+'% modeled thickness unevenness',x+40,Math.max(line+9,y+h+332),37,'#552bb8',700);
@@ -538,7 +542,7 @@ export function mountStories({engine,current,onOpen}) {
     onOpen();
     const selection=current();
     const story=caseStory(selection.station,selection.role);
-    const previewScale=selection.station==='bridge' && selection.role==='banco' && innerWidth>=961 ? .75 : PREVIEW_SCALE;
+    const previewScale=innerWidth>=1600 ? 1 : innerWidth>=961 ? .75 : PREVIEW_SCALE;
     const showing={...selection,story,index:0,live:null,still:null,plots:[],phaseViews:[],scale:previewScale,previewScale};
     state=showing;
     const live=engine();
@@ -552,9 +556,14 @@ export function mountStories({engine,current,onOpen}) {
     dialog.showModal();
     setFormat(true);
     go(0);
-    const prepared=ctx ? await Promise.all([loadImage(selection.still()),...(story.figures ?? []).map(fig=>loadImage(fig.src))]) : [];
+    const prepared=ctx ? await Promise.all([
+      loadImage(selection.still()),
+      ...(story.figures ?? []).map(fig=>loadImage(fig.src)),
+      waitForFonts(),
+    ]) : [];
     if (state!==showing) return;
-    [showing.still,...showing.plots]=prepared;
+    showing.still=prepared[0];
+    showing.plots=prepared.slice(1,-1);
     if (ctx && !showing.live && live?.beginStory()) showing.live=live;
     if (comparisonFirst) {
       comparisonView(0.5);

@@ -27,9 +27,11 @@ Open [Process Lab](http://127.0.0.1:5175/). The workbench runs locally with zero
 | --- | --- |
 | **Plasma etch (`#etch`)** | Replay simulated chlorine gas drift (`EXC-003`), compare `CUSUM` (6 wafers), `EWMA` (7 wafers / hold at wafer 8 saving 192 of 200 wafers), `Shewhart` (13 wafers), and `PCA` (15 wafers), or switch to the public `UCI SECOM` factory benchmark. |
 | **Thin-film deposition (`#deposition`)** | Adjust all five chamber knobs (`RF` power, pressure, silane/nitrous oxide ratio, electrode gap, platen temperature), check all four simultaneous quality specs, and compare the Baseline vs. `SLSQP` Golden Recipe (`93.66%` to `99.64%` yield, `Cpk 0.51` to `2.96`). |
-| **Industry bridge (`#bridge`)** | Select from five hardware and operations cases ordered cleanly to match Harsh's resume (**Generac**, **USC Bookstore DC**, **Vindeep Expo**, **Larsen & Toubro**, **Banco Products**), isolate 3D CAD subsystems, inspect ownership boundaries, and filter semiconductor equivalents by stakeholder lens. |
+| **Industry bridge (`#bridge`)** | Select from five hardware and operations cases ordered to match Harsh's resume. Highlight or frame a subsystem, inspect ownership boundaries, and connect the work to wafer manufacturing. A link such as `?case=banco#bridge` opens a specific case. |
 
 Select **Open process film** to step through Situation, Task, Action, Result, and Keep it working. **Compare three phases** holds the model at the same angle as you scrub the intervention. **How this maps to my résumé** connects each claim directly to its chapter, and **Evidence advisor** answers technical queries directly from verified studies.
+
+Every station has an **Export hardware stills up to 8K** panel. Choose the current model angle, then save a landscape or vertical still. The landscape 8K output is 7,680 by 4,320 pixels. The phase comparison can also save an 8K still or export an 8K motion clip on supported browsers.
 
 The equipment models are educational CAD reconstructions. Case notes clearly separate simulations, reported outcomes, and projected or pending opportunities.
 

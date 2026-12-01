@@ -77,22 +77,24 @@
             </div>
             <div class="component"><div class="component-head"><label class="side-label" for="part">Component inspector</label><select id="part"></select></div><p id="part-description"></p></div>
             <div id="bridge-part-picker" hidden></div>
-            <details id="bridge-capture" class="bridge-capture" hidden>
-              <summary>Export 4K stills &amp; vertical frames</summary>
+            <details id="bridge-capture" class="bridge-capture">
+              <summary>Export hardware stills up to 8K</summary>
               <div>
                 <h3>Production stills</h3>
-                <p>The studio still has a prepared wide angle. Save your current model view for a video or a vertical reel.</p>
+                <p>Download your current angle and assembly position, or open the prepared studio view.</p>
               </div>
               <div class="bridge-capture-actions">
-                <a id="bridge-studio" target="_blank" rel="noopener">Open 4K studio still</a>
+                <a id="bridge-studio" target="_blank" rel="noopener">Open studio still</a>
                 <button id="bridge-closeup" type="button" aria-pressed="false" disabled>Frame selected part</button>
                 <label for="bridge-format">Live export format
                   <select id="bridge-format">
-                    <option value="landscape">Landscape · 3,840 × 2,160</option>
-                    <option value="portrait">Vertical · 2,160 × 3,840</option>
+                    <option value="7680x4320">8K landscape · 7,680 × 4,320</option>
+                    <option value="4320x7680">8K vertical · 4,320 × 7,680</option>
+                    <option value="3840x2160">4K landscape · 3,840 × 2,160</option>
+                    <option value="2160x3840">4K vertical · 2,160 × 3,840</option>
                   </select>
                 </label>
-                <button id="bridge-save" type="button" disabled>Save 4K live frame</button>
+                <button id="bridge-save" type="button" disabled>Save live frame</button>
               </div>
               <p id="bridge-save-status" role="status"></p>
             </details>

@@ -167,53 +167,71 @@ const holdMotion = (motion, index) => Array.isArray(motion)
     [key,key!=='timing' && Array.isArray(value) ? [value[index],value[index]] : value]));
 
 const illustrativeMotion = {
-  generac: [null,null,{part:'Inverter_Circuit_Carrier', travel:[-.22,0]}],
-  vindeep: [null,null,{part:'Instrument_Under_Test', pivot:'Field_Needle_Pivot', tilt:[-.74,0]}],
+  etch: [null,null,{part:'Pendulum_Throttle_Valve', pivot:'Etch_Throttle_Pivot', spin:[0,.74]}],
+  generac: [null,null,[
+    {part:'Inverter_Gasketed_Lid', slideY:[0,1.04], slideX:[0,-.22], timing:[0,.9]},
+    {part:'Inverter_Circuit_Carrier', slideY:[0,.18], timing:[.34,1]},
+  ]],
+  vindeep: [null,null,{part:'Instrument_Under_Test', pivot:'Field_Needle_Pivot', tilt:[-.93,0]}],
   banco: [
     holdMotion(bancoSeating,0),
     holdMotion(bancoSeating,0),
     bancoSeating,
   ],
-  usc: [null,null,{part:'Warehouse_Stock_Bin', travel:[-.31,0]}],
-  larsen: [null,null,{part:'Crawler_Optical_Carriage', travel:[-.25,.25]}],
+  usc: [null,null,{part:'Warehouse_Stock_Bin', travel:[0,.54]}],
+  larsen: [null,null,[
+    {part:'Crawler_Optical_Carriage', pivot:'Optical_Head_Slide', travel:[-.30,.28]},
+    {part:'Crawler_Eddy_Current_Probe', travel:[-.30,.28]},
+  ]],
+};
+
+const comparisonViews = {
+  etch: {frameTarget:'Etch_Control_View', frameSpan:3.65, view:[1.2,.44,1]},
+  deposition: {frameTarget:'Coating_View', frameSpan:3.42, view:[.26,.64,1]},
+  generac: {frameTarget:'Inverter_Board_View', frameSpan:4.26, view:[.38,.75,1]},
+  usc: {frameTarget:'Warehouse_Count_View', frameSpan:2.97, view:[.22,.43,1]},
+  vindeep: {frameTarget:'Pressure_Dial_View', frameSpan:1.32, view:[.09,.24,1]},
+  larsen: {frameTarget:'Weld_Scan_View', frameSpan:2.21, view:[1.08,.68,1], marker:'Optical_Head_Slide'},
+  banco: bancoJoint,
 };
 
 const phaseNotes = {
   etch: {
-    part: 'Cl2_MFC_Valve', point: 'Chlorine flow controller', spread: .40,
+    part: 'Cl2_MFC_Valve', point: 'Chlorine flow controller', actionPart:'Pendulum_Throttle_Valve',
+    actionPoint:'Exhaust throttle', spread: .16,
     phases: ['Excess chlorine goes unnoticed','Compare alarm signals as drift builds','Hold the chamber at affected wafer eight'],
-    action: 'Replay the same simulated flow readings. The moving-average and combined-sensor rule triggers the modeled hold.',
+    action: 'The illustrated throttle opens as the chlorine drifts. The modeled hold fires on affected wafer 8.',
     detail: 'The hold limits exposure. Repair and release require separate checks.',
   },
   deposition: {
-    part: 'Wafer_Film', point: 'Film across the wafer', spread: .50,
+    part: 'Wafer_Film', point: 'Film across the wafer', spread: .55,
     phases: ['Uneven baseline coating','Change the recipe settings','Check the proposed film against four limits'],
     action: 'Move from the baseline toward the proposed recipe. The illustrated film surface changes as the fitted prediction changes.',
     detail: 'The surface shape exaggerates thickness differences so they are visible. The associated number is the model prediction.',
   },
   generac: {
-    part: 'Inverter_Circuit_Carrier', point: 'Circuit-board assembly', spread: .56,
+    part: 'Inverter_Circuit_Carrier', point: 'Circuit-board assembly', spread: 0,
     phases: ['Quote uses an older drawing','Match the part, drawing and quote','Keep the opportunity pending qualification'],
-    action: 'I reconciled quoted components with the approved revision and matched the order volumes before comparing prices.',
+    action: 'The cover lifts to expose the board and its identification plate. I matched the approved revision and compared equivalent order volumes.',
     detail: 'The action changed the sourcing check. The hardware illustration is a reference, and the cost opportunity remains pending qualification.',
   },
   usc: {
-    part: 'Warehouse_Stock_Bin', point: 'Frequently picked bin', spread: .30,
+    part: 'Warehouse_Stock_Bin', point: 'Frequently picked bin', spread: 0,
     phases: ['A busy item requires extra walking','Count stock and move busy items closer','Check accuracy and travel together'],
-    action: 'I counted physical stock before reading the record, then worked with supervisors to move frequently picked items toward packing.',
+    action: 'Pull the warm-colored bin into the count position. I compared physical stock with the record and worked with supervisors to improve slotting.',
     detail: 'The bin movement illustrates the layout decision. It does not represent a measured travel distance.',
   },
   vindeep: {
     part: 'Instrument_Under_Test', point: 'Field pressure gauge', actionPart: 'Reference_Pressure_Dial', actionPoint: 'Reference gauge',
-    spread: .32,
+    spread: 0,
     phases: ['A reading can look right before calibration','Check the instrument against a reference','Record readiness for authorized review'],
     action: 'I linked calibration and equipment isolation to the inspection schedule so the authorized team could review readiness.',
     detail: 'The two gauges illustrate the reference check. No field gauge readings are invented.',
   },
   larsen: {
-    part: 'Crawler_Optical_Carriage', point: 'Optical inspection carriage', spread: .30,
+    part: 'Crawler_Optical_Carriage', point: 'Optical inspection carriage', spread: 0,
     phases: ['A visual check can miss a shallow flaw','Scan the same position with two sensors','Compare early flags with known flaws'],
-    action: 'I coordinated the teams and helped align the optical shape reading and the second probe signal along the weld seam.',
+    action: 'The optical head and second probe sweep together over the illustrated weld coupon. I helped align the two signals to the same location.',
     detail: 'The carriage travel illustrates the inspection pass. The before figure comes from the case comparison, not a measurement of this model.',
   },
   banco: {
@@ -228,17 +246,19 @@ function comparisonFor(key, before, after) {
   const note = phaseNotes[key];
   const working = illustrativeMotion[key]?.[2];
   const pose = {part:note.part, point:note.point, spread:note.spread, yaw:0, fixedView:true,
-    ...(key==='banco' ? bancoJoint : {})};
+    ...comparisonViews[key]};
   return {
     detail:note.detail,
     phases: [
-      {...pose, label:'Before', title:note.phases[0], text:before, value:key==='etch' ? 1 : 0, movement:working && holdMotion(working,0),
+      {...pose, label:'Before', title:note.phases[0], text:before, value:0, movement:working && holdMotion(working,0),
+        ...(key==='generac' ? {part:'Inverter_Gasketed_Lid',point:'Closed cover'} : {}),
         ...(key==='banco' ? {point:'Tilted tube',marker:'Banco_Tube_Pivot'} : {})},
       {...pose, label:'In progress', title:note.phases[1], text:note.action, value:1, movement:working,
         part:note.actionPart ?? pose.part, point:note.actionPoint ?? pose.point,
         ...(key==='banco' ? {point:'Lowering guide pins',marker:'Banco_Alignment_Fixture'} : {})},
       {...pose, label:'After', title:note.phases[2], text:after, value:key==='etch' ? 0 : 1, movement:working && holdMotion(working,1),
-        ...(key==='banco' ? {point:'Seated joint'} : {})},
+        ...(key==='banco' ? {point:'Seated joint'} : {}),
+        ...(key==='larsen' ? {point:'Near-surface probe',marker:'Crawler_Eddy_Current_Probe'} : {})},
     ],
   };
 }
@@ -252,6 +272,7 @@ export function caseStory(station, roleId) {
   const follow = followThrough[key];
   const frames = [...base.frames,follow.clip].map((frame,index) => ({
     ...frame, movement:illustrativeMotion[key]?.[index],
+    ...(index===2 && key!=='banco' ? {...comparisonViews[key],spread:phaseNotes[key].spread} : {}),
     ...(key==='banco' && index<=2 ? {...bancoJoint,frameSpan:1.78,spread:0,
       marker:index===2 ? 'Banco_Alignment_Fixture' : 'Banco_Tube_Pivot'} : {}),
   }));

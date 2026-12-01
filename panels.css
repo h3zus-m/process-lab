@@ -40,7 +40,7 @@
 .ep-state[data-active="true"] { color: var(--ep-amber); }
 .ep-reading { display: flex; align-items: center; gap: .6rem; margin: .4rem 0 .6rem; }
 .ep-reading strong { font: 500 clamp(1.65rem, 2.3vw, 2.2rem)/1.12 Consolas,monospace; letter-spacing: -.06em; }
-.ep-reading > span,.ep-axis,.evidence-panel .ep-caption { color: var(--ep-soft); font-size: .69rem; line-height: 1.35; }
+.ep-reading > span,.ep-axis,.evidence-panel .ep-caption { color: var(--ep-soft); font-size: .76rem; line-height: 1.4; }
 .ep-axis { text-align: center; }
 .ep-chart { width: 100%; height: auto; display: block; margin: .15rem 0 0; }
 .ep-chart text { font: 9px Consolas,monospace; fill: #9bb1cf; }
@@ -51,7 +51,7 @@
 .ep-chart .ep-flow { stroke: var(--ep-amber); fill: none; stroke-width: 1.9; stroke-linejoin: round; }
 .ep-chart .ep-weighted { stroke: var(--ep-accent); fill: none; stroke-width: 1.6; }
 .ep-chart .ep-last { fill: var(--ep-amber); stroke: #0a1224; stroke-width: 1; }
-.ep-legend { display: flex; flex-wrap: wrap; gap: .2rem .68rem; font-size: .63rem; color: var(--ep-soft); }
+.ep-legend { display: flex; flex-wrap: wrap; gap: .27rem .72rem; font-size: .73rem; color: var(--ep-soft); }
 .ep-legend span::before { content:""; display:inline-block; vertical-align: middle; margin-right:.28rem; width:.62rem; border-top:2px solid; }
 .ep-raw-key::before { color:var(--ep-amber); }
 .ep-avg-key::before { color:var(--ep-accent); }
@@ -90,7 +90,7 @@
 .ep-gauge output { font:600 clamp(.84rem,.95vw,.96rem)/1.4 Consolas,monospace; overflow-wrap:anywhere; }
 .ep-gauge .ep-meter { margin-top:auto; }
 @media (max-width:395px) { .ep-gauges { grid-template-columns:1fr; } }
-.ep-gauge .ep-caption { flex-wrap:wrap; gap:.15rem .3rem; font-size:.59rem; }
+.ep-gauge .ep-caption { flex-wrap:wrap; gap:.18rem .35rem; font-size:.69rem; }
 .ep-gauge [data-verdict] { color:var(--ep-ok); }
 .ep-gauge[data-within="false"] [data-verdict] { color:#fb923c; }
 .ep-meter { height:4px; background:#2b3d63; position:relative; margin:.38rem 0 .5rem; }
@@ -504,8 +504,8 @@
   color:#f8f4fc;
   color-scheme:dark;
 }
-.workspace .stage { background:radial-gradient(ellipse at 48% 48%,#382b54,#191527 68%,#0e0c16); }
-.workspace .stage::before { opacity:.17; }
+.workspace .stage { background:radial-gradient(ellipse at 50% 45%,#302744,#191725 65%,#100e19); }
+.workspace .stage::before { opacity:.10; }
 .workspace :is(.study-card,.project-figures) {
   background:var(--bridge-card);
   border-color:var(--bridge-border);
