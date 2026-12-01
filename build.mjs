@@ -52,6 +52,11 @@ export const runtimeFiles = [
   'artifacts-qa/bridge-vindeep-studio.jpg',
   'artifacts-qa/bridge-larsen-studio.jpg',
   'artifacts-qa/bridge-banco-studio.jpg',
+  'artifacts-qa/bridge-generac-exploded.jpg',
+  'artifacts-qa/bridge-usc-exploded.jpg',
+  'artifacts-qa/bridge-vindeep-exploded.jpg',
+  'artifacts-qa/bridge-larsen-exploded.jpg',
+  'artifacts-qa/bridge-banco-exploded.jpg',
   'fonts/InterVariable.woff2',
   'fonts/OFL.txt',
 ];

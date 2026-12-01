@@ -390,7 +390,6 @@
 
 .bridge-capture-actions select { max-width:100%; }
 .bridge-capture-actions button[aria-pressed="true"] { border-color:#ccb5ff; background:#34244e; }
-.workspace[data-station="bridge"] .uses-still .explode-bar { display:none; }
 
 #story-open, #compare-open {
   margin-block-start:.85rem;
@@ -504,8 +503,13 @@
   color:#f8f4fc;
   color-scheme:dark;
 }
-.workspace .stage { background:radial-gradient(ellipse at 50% 45%,#302744,#191725 65%,#100e19); }
+.workspace .stage { background:radial-gradient(ellipse at 50% 43%,#27394b,#17212c 65%,#0c131d); }
 .workspace .stage::before { opacity:.10; }
+.workspace #scene { top:66px; height:calc(100% - 82px); }
+.workspace .viewer-card:not(.enlarged) .stage { height:clamp(330px,34vw,560px); }
+.workspace .leaders .chosen path { stroke:#8acdf5; }
+.workspace .leaders .chosen circle { fill:#8acdf5; }
+.workspace .part-pin[aria-pressed="true"] { background:#10263a; border-color:#4983a7; color:#d7efff; }
 .workspace :is(.study-card,.project-figures) {
   background:var(--bridge-card);
   border-color:var(--bridge-border);

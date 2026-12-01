@@ -25,7 +25,7 @@ def three(value):
     return [float(x), float(z), float(-y)]
 
 
-def group(name, parent=None, offset=(0, 0, 0), pin=None, travel=None):
+def group(name, parent=None, offset=(0, 0, 0), pin=None, travel=None, inspection=None):
     obj = bpy.data.objects.new(name, None)
     bpy.context.collection.objects.link(obj)
     obj.parent = parent
@@ -34,6 +34,8 @@ def group(name, parent=None, offset=(0, 0, 0), pin=None, travel=None):
         obj["pin"] = three(pin)
     if travel is not None:
         obj["explode"] = three(travel)
+    if inspection is not None:
+        obj["inspectionTravel"] = three(inspection)
     return obj
 
 
@@ -56,8 +58,8 @@ def material(name, color, metallic=0, roughness=.4, glow=0, alpha=1):
 
 def palette():
     return {
-        "shell": material("Machined 6061 aluminum", (.56, .60, .64), .86, .24),
-        "turned": material("Precision 316L stainless", (.76, .79, .82), .92, .17),
+        "shell": material("Machined 6061 aluminum", (.56, .60, .64), .90, .21),
+        "turned": material("Precision 316L stainless", (.76, .79, .82), .96, .145),
         "dark": material("Bead-blasted graphite titanium", (.085, .098, .120), .78, .28),
         "black": material("Carbon Viton elastomer", (.018, .022, .028), .06, .58),
         "base": material("Anodized slate chassis", (.055, .072, .096), .45, .42),
@@ -115,16 +117,24 @@ class Mesh:
         x, y, z = center
         a, b, h = (s / 2 for s in size)
         cut = min(bevel, a * .4, b * .4, h * .7)
-        levels = []
-        for low, high, height in [(a-cut*.48, b-cut*.48, z-h), (a,b,z-h+cut*.48),
-                                   (a,b,z+h-cut*.48), (a-cut*.48,b-cut*.48,z+h)]:
-            corners = [(low,high-cut),(low-cut,high),(-low+cut,high),(-low,high-cut),
-                       (-low,-high+cut),(-low+cut,-high),(low-cut,-high),(low,-high+cut)]
-            levels.append(self.points((x+dx,y+dy,height) for dx,dy in corners))
+        steps = 4 if cut >= .024 else 2 if cut >= .009 else 1
+        rim = cut * .58
+        corners = [
+            (sx * (a - cut), sy * (b - cut), math.cos(angle), math.sin(angle))
+            for quadrant, (sx, sy) in enumerate(((1,1),(-1,1),(-1,-1),(1,-1)))
+            for step in range(steps + 1)
+            for angle in ((quadrant + step / steps) * math.pi / 2,)
+        ]
+        roll = [(rim * (1 - math.sin(t)), rim * (1 - math.cos(t)))
+                for t in (i * math.pi / (2 * steps) for i in range(steps + 1))]
+        profiles = [(cut-inset, z-h+lift) for inset, lift in roll]
+        profiles += [(cut-inset, z+h-lift) for inset, lift in reversed(roll)]
+        levels = [self.points((x+dx+c*radius, y+dy+s*radius, height) for dx,dy,c,s in corners)
+                  for radius, height in profiles]
         self.face(list(reversed(levels[0])), mat)
         for lower, upper in zip(levels, levels[1:]):
-            for i in range(8):
-                j = (i + 1) % 8
+            for i in range(len(corners)):
+                j = (i + 1) % len(corners)
                 self.face((lower[i], lower[j], upper[j], upper[i]), mat)
         self.face(levels[-1], mat)
 
@@ -137,6 +147,10 @@ class Mesh:
         origin = Vector(center)
         start, end = arc or (0, 360)
         full = end-start >= 359.999
+        # Keep tiny hardware light and give the large machined silhouettes finer tessellation.
+        radius = max(r for r, _ in profile)
+        if n >= 32 and radius >= .12:
+            n = max(n, min(192, 8 * math.ceil(16 * math.sqrt(radius))))
         steps = max(3, round(n * (end-start)/360))
         radians = [math.radians(start+(end-start)*i/steps) for i in range(steps + (0 if full else 1))]
         radial = [u * math.cos(t) + v * math.sin(t) for t in radians]
@@ -169,13 +183,15 @@ class Mesh:
 
     def tube(self, points, radius, mat, sides=12, rounded=True):
         values = [Vector(p) for p in points]
+        if sides >= 12 and radius >= .026:
+            sides = max(sides, 24)
         if rounded and len(values) > 2:
             path = [values[0]]
             for i in range(1, len(values)-1):
                 before, pivot, after = values[i-1:i+2]
                 d = min((before-pivot).length*.32, (after-pivot).length*.32, .22)
                 a, b = pivot+(before-pivot).normalized()*d, pivot+(after-pivot).normalized()*d
-                for t in (0, .25, .5, .75, 1):
+                for t in (step / 8 for step in range(9)):
                     path.append(a*((1-t)**2) + pivot*(2*t*(1-t)) + b*(t*t))
             path.append(values[-1])
         else:
@@ -341,7 +357,7 @@ def etch():
     body=Mesh("Etcher_Anodized_Frame",frame)
     chamber_shell(body,False)
     body.finish()
-    ring=group("Plasma_Viewport_Ring",pin=(-1.05,-.74,2.04),travel=(0,0,.78))
+    ring=group("Plasma_Viewport_Ring",pin=(-1.05,-.74,2.04),travel=(0,0,.78),inspection=(0,0,1.60))
     wall=Mesh("Sectioned_Viewport_Casting",ring)
     wall.drum((0,0,2.035),1.42,.88,"shell",n=96,bore=1.24,arc=CUT)
     for z in (1.65,1.70,2.29,2.34):
@@ -351,7 +367,7 @@ def etch():
     viewport(wall,193,2.07)
     viewport(wall,339,2.07)
     wall.finish()
-    chuck=group("ESC_Helium_Chuck",pin=(.55,-.97,1.62),travel=(0,0,.16))
+    chuck=group("ESC_Helium_Chuck",pin=(.55,-.97,1.62),travel=(0,0,.16),inspection=(0,0,.52))
     c=Mesh("Ceramic_Chuck_Cooling_Stack",chuck)
     c.drum((0,0,1.22),.82,.21,"dark")
     c.drum((0,0,1.40),1.06,.17,"copper")
@@ -363,15 +379,15 @@ def etch():
         fitting(c,(x,-1.36,1.17),Y,.083)
     c.tube([(.62,-.86,1.50),(.70,-1.12,1.47),(.82,-1.25,1.17)],.024,"black")
     c.finish()
-    w=group("Wafer_300mm",pin=(.51,-.71,1.665),travel=(0,0,.50))
+    w=group("Wafer_300mm",pin=(.51,-.71,1.665),travel=(0,0,.50),inspection=(0,0,1.02))
     wafer(w,1.664)
-    discharge=group("Etch_Discharge",travel=(0,0,.60))
+    discharge=group("Etch_Discharge",travel=(0,0,.60),inspection=(0,0,1.34))
     plasma(discharge,1.71,.67)
-    lid=group("Etch_Showerhead_Lid",pin=(.68,-1.01,2.68),travel=(0,0,1.62))
+    lid=group("Etch_Showerhead_Lid",pin=(.68,-1.01,2.68),travel=(0,0,1.62),inspection=(0,0,2.73))
     top=Mesh("Machined_Lid_and_Gas_Distributor",lid)
     showerhead(top,2.70)
     top.finish()
-    rf=group("RF_Match_Network",lid,pin=(.09,-.08,3.49),travel=(0,0,.25))
+    rf=group("RF_Match_Network",lid,pin=(.09,-.08,3.49),travel=(0,0,.25),inspection=(0,0,.65))
     m=Mesh("Radio_Frequency_Tuning_Hardware",rf)
     m.drum((0,0,3.09),.20,.18,"turned")
     m.box((0,.03,3.21),(1.63,1.01,.15),"dark",.09)
@@ -390,7 +406,7 @@ def etch():
     for x in (-.70,-.47,-.24,0,.24,.47,.70):
         m.box((x,.00,3.872),(.12,.47,.009),"dark",.003)
     m.finish()
-    flow=group("Cl2_MFC_Valve",pin=(1.97,-.14,2.45),travel=(.34,0,.32))
+    flow=group("Cl2_MFC_Valve",pin=(1.97,-.14,2.45),travel=(.34,0,.32),inspection=(.88,0,.12))
     m=Mesh("Chlorine_Metering_Branch",flow)
     m.box((1.60,.14,1.96),(.68,.33,.10),"shell")
     m.box((1.90,.14,2.10),(.15,.33,.33),"dark")
@@ -412,7 +428,7 @@ def etch():
     m.drum((2.58,.45,2.36),.09,.35,"turned")
     m.drum((2.58,.45,2.58),.13,.14,"dark")
     m.finish()
-    exhaust=group("Pendulum_Throttle_Valve",pin=(1.74,-.58,.78),travel=(.60,-.14,-.22))
+    exhaust=group("Pendulum_Throttle_Valve",pin=(1.74,-.58,.78),travel=(.60,-.14,-.22),inspection=(.97,-.24,0))
     m=Mesh("Foreline_Pendulum_Assembly",exhaust)
     a=Vector((.94,-.342,0)).normalized()
     def pipe(d,z=.82): return a*d+Vector((0,0,z))
@@ -439,7 +455,7 @@ def deposition():
     viewport(b,340,1.86)
     viewport(b,195,1.86)
     b.finish()
-    platen=group("Heated_Platen_300mm",pin=(.47,-1.02,1.56),travel=(0,0,.21))
+    platen=group("Heated_Platen_300mm",pin=(.47,-1.02,1.56),travel=(0,0,.21),inspection=(0,0,1.12))
     b=Mesh("Resistive_Platen_Stack",platen)
     b.drum((0,0,1.18),.88,.24,"dark")
     b.drum((0,0,1.36),1.12,.12,"copper")
@@ -450,17 +466,17 @@ def deposition():
         b.tube([(x,-.93,1.42),(x,-1.29,1.42),(x,-1.29,1.16)],.030,"copper")
         fitting(b,(x,-1.29,1.16),Z,.073)
     b.finish()
-    film=group("Wafer_Film",pin=(.20,-.82,1.71),travel=(0,0,.61))
+    film=group("Wafer_Film",pin=(.20,-.82,1.71),travel=(0,0,.61),inspection=(0,0,1.63))
     wafer(film,1.683,True)
     group("Coating_View", film, offset=(0,-.29,1.82), pin=(0,0,0))
-    glow=group("Plasma_Glow",pin=(0,-1.02,1.93),travel=(0,0,.83))
+    glow=group("Plasma_Glow",pin=(0,-1.02,1.93),travel=(0,0,.83),inspection=(0,0,1.93))
     plasma(glow,1.73,.50)
-    lid=group("Showerhead_Electrode_Gap",pin=(-.11,-1.24,2.52),travel=(0,0,1.39))
+    lid=group("Showerhead_Electrode_Gap",pin=(-.11,-1.24,2.52),travel=(0,0,1.39),inspection=(0,0,2.83))
     b=Mesh("Gas_Distribution_Electrode",lid)
     showerhead(b,2.60)
     b.drum((0,0,2.96),.30,.13,"ceramic")
     b.finish()
-    power=group("RF_Power_Supply",lid,pin=(-.37,-.42,3.32),travel=(0,0,.37))
+    power=group("RF_Power_Supply",lid,pin=(-.37,-.42,3.32),travel=(0,0,.37),inspection=(0,0,.72))
     b=Mesh("Dual_Frequency_Generator",power)
     b.box((-.09,.10,3.23),(1.74,1.08,.48),"dark",.09)
     b.box((-.09,.10,3.49),(1.78,1.11,.075),"shell",.05)
@@ -476,7 +492,7 @@ def deposition():
         fitting(b,(.82,y,3.20),X)
         b.tube([(.90,y,3.20),(1.04,y,3.20),(1.04,y,2.92),(.63,y,2.92),(.63,y,2.77)],.047,"copper")
     b.finish()
-    gas=group("Gas_Mixing_Manifold_SiH4_N2O",pin=(1.76,.18,2.35),travel=(.50,0,.22))
+    gas=group("Gas_Mixing_Manifold_SiH4_N2O",pin=(1.76,.18,2.35),travel=(.50,0,.22),inspection=(.96,0,.34))
     b=Mesh("Paired_Gas_Sticks_and_Common_Inlet",gas)
     for i,(y,color) in enumerate([(-.09,"teal"),(.46,"gold")]):
         b.box((1.81,y,1.88),(.75,.27,.10),"base")
@@ -521,7 +537,7 @@ def microinverter(parent):
     case.finish()
 
     # FR-4 internal power stage with copper toroidal chokes, SiC MOSFET busbars, film caps & DSP.
-    g = group("Inverter_Circuit_Carrier", parent, travel=(0, 0, .42))
+    g = group("Inverter_Circuit_Carrier", parent, travel=(0, 0, .42), inspection=(0, 0, .68))
     b = Mesh("Inverter_Power_Stage", g)
     b.box((0, 0, .265), (2.44, 1.46, .048), "pcb", .008)
     for i in range(-6, 7):
@@ -565,7 +581,7 @@ def microinverter(parent):
     group("Inverter_Board_View", parent, offset=(.05,-.06,.43), pin=(0,0,0))
 
     # Gasketed cover with two banks of 19 cooling ribs and six fasteners.
-    g = group("Inverter_Gasketed_Lid", parent, travel=(0, 0, .98))
+    g = group("Inverter_Gasketed_Lid", parent, travel=(0, 0, .98), inspection=(0, 0, 1.49))
     b = Mesh("Weathersealed_Finned_Cover", g)
     b.box((0, 0, .485), (2.72, 1.72, .095), "shell", .022)
     for y in (-.79, .79):
@@ -637,7 +653,7 @@ def brazing(parent):
             b.box((x, y, .324), (.15, .16, .16), "banco_header", .018)
     b.finish()
 
-    core = group("Banco_Radiator_Core", parent, pin=(.91, -.42, .57), travel=(0, 0, .36))
+    core = group("Banco_Radiator_Core", parent, pin=(.91, -.42, .57), travel=(0, 0, .36), inspection=(0, 0, .61))
     b = Mesh("Banco_Stamped_Headers_and_Folded_Fins", core)
     row_y = -.39
     for x in (-1.20, 1.20):
@@ -675,7 +691,7 @@ def brazing(parent):
     b.finish()
     group("Banco_Joint_View", core, offset=(1.01, row_y, .57), pin=(0, 0, 0))
 
-    guide = group("Banco_Alignment_Fixture", parent, pin=(.93, -.39, .75), travel=(0, 0, .86))
+    guide = group("Banco_Alignment_Fixture", parent, pin=(.93, -.39, .75), travel=(0, 0, .86), inspection=(0, 0, 1.37))
     b = Mesh("Banco_Clamping_Bridge_and_Guide_Pins", guide)
     b.box((.93, -.19, .875), (.225, 1.17, .102), "banco_carrier", .021)
     b.box((.93, -.19, .931), (.178, 1.13, .020), "banco_steel", .008)
@@ -723,7 +739,7 @@ def crawler(parent):
     b.finish()
 
     # Dual-rail precision linear optical bridge (+/-0.05 mm laser triangulation profiler).
-    g = group("Crawler_Optical_Carriage", parent, travel=(0, 0, .58))
+    g = group("Crawler_Optical_Carriage", parent, travel=(0, 0, .58), inspection=(0, 0, .87))
     b = Mesh("Two_Axis_Optical_Probe_Bridge", g)
     for y in (-.42, .42):
         b.box((.56, y, .63), (.11, .095, .40), "turned", .010)
@@ -749,7 +765,7 @@ def crawler(parent):
     b.finish()
 
     # Differential eddy-current weld probe head & wear shoe.
-    g = group("Crawler_Eddy_Current_Probe", parent, travel=(.44, 0, .24))
+    g = group("Crawler_Eddy_Current_Probe", parent, travel=(.44, 0, .24), inspection=(.70, 0, .40))
     b = Mesh("Inductive_Inspection_Head", g)
     b.box((.98, 0, .49), (.36, .20, .095), "shell", .010)
     b.drum((1.14, 0, .40), .076, .20, "dark", n=24)
@@ -783,7 +799,7 @@ def calibration(parent):
     # Master reference pressure comparator vs. field gauge under calibration test.
     for i, (x, hub_mat) in enumerate([(.24, "copper"), (.76, "teal")]):
         g = group(("Reference_Pressure_Dial", "Instrument_Under_Test")[i], parent,
-                  pin=(x, -.05, .93), travel=(0, 0, .44 + i * .26))
+                  pin=(x, -.05, .93), travel=(0, 0, .44 + i * .26), inspection=((-1 if i == 0 else 1) * .42, 0, .73 + i * .32))
         b = Mesh(("Reference_Gauge", "Calibration_Gauge")[i], g)
         b.drum((x, .10, .64), .048, .28, "copper", n=24)
         fitting(b, (x, .10, .54), Z, .092)
@@ -818,19 +834,28 @@ def warehouse(parent):
             b.box((x, y, .67), (.082, .082, 1.22), "base", .008)
             for j in range(6):
                 b.box((x, y - .046, .34 + j * .155), (.024, .008, .040), "turned", .002)
-    for z in (.25, 1.22):
-        b.box((0, 0, z), (2.42, 1.38, .052), "shell", .008)
-        b.box((0, -.685, z - .025), (2.44, .062, .095), "dark", .008)
-        b.box((0, -.718, z - .025), (1.88, .008, .035), "turned", .002)
+    b.box((0, 0, .25), (2.42, 1.38, .052), "shell", .008)
+    b.box((0, -.685, .225), (2.44, .062, .095), "dark", .008)
+    b.box((0, -.718, .225), (1.88, .008, .035), "turned", .002)
     for x in (-.68,.68):
         b.box((x,-.725,.222),(.28,.013,.069),"ceramic",.006)
         b.box((x,-.735,.222),(.17,.005,.018),"gold" if x>0 else "teal",.002)
+    b.finish()
+    deck = group("Warehouse_Upper_Deck", parent, travel=(0,0,0), inspection=(0,0,.74))
+    b = Mesh("Galvanized_Upper_Deck_and_Clips", deck)
+    b.box((0,0,1.22), (2.42,1.38,.052), "shell", .008)
+    b.box((0,-.685,1.195), (2.44,.062,.095), "dark", .008)
+    b.box((0,-.718,1.195), (1.88,.008,.035), "turned", .002)
+    for x in (-1.15,1.15):
+        for y in (-.60,.60):
+            b.box((x,y,1.172), (.11,.10,.047), "turned", .005)
     b.finish()
     group("Warehouse_Count_View",parent,offset=(0,-.34,.53),pin=(0,0,0))
 
     # Heavy-duty ribbed industrial ESD/HDPE totes with barcode SKU labels & internal dividers.
     for i, x in enumerate([-.56, .56]):
-        g = group(("Warehouse_Count_Bin", "Warehouse_Stock_Bin")[i], parent, travel=(0, -.40 - i * .15, .28 + i * .22))
+        g = group(("Warehouse_Count_Bin", "Warehouse_Stock_Bin")[i], parent, travel=(0, -.40 - i * .15, .28 + i * .22),
+                  inspection=((-.24 if i == 0 else .24), -.98 - i * .31, .10 + i * .40))
         b = Mesh(("First_Picking_Tote", "Second_Picking_Tote")[i], g)
         tote_mat = "warehouse_blue" if i == 0 else "warehouse_amber"
         b.box((x, -.02, .33), (.92, 1.10, .072), tote_mat, .008)

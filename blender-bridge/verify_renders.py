@@ -135,7 +135,7 @@ def render_pair(name, studio=False, selected_role=None, large_output=None):
         if state == "exploded":
             for obj in movable:
                 # Three.js x/y/z -> Blender x/-z/y. Parenting compounds travel.
-                x,y,z = obj["explode"]
+                x,y,z = obj.get("inspectionTravel", obj["explode"])
                 obj.location += Vector((x,-z,y))
         frame(camera,meshes,direction,scene.render.resolution_x/scene.render.resolution_y)
         scene.render.filepath = str(output / f"{name}-{state}.png")

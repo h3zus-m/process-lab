@@ -22,8 +22,9 @@ function refreshStill() {
   $('still-note').hidden = true;
   $('still').hidden = false;
   if (id === 'bridge') {
-    $('still').src = $('bridge-studio').href || './artifacts-qa/bridge-generac-studio.jpg';
-    $('still').alt = $('assembly-title').textContent+' in the prepared studio view';
+    const view = state === 'exploded' ? 'exploded' : 'studio';
+    $('still').src = './artifacts-qa/bridge-'+bridgeRole+'-'+view+'.jpg'+release;
+    $('still').alt = $('assembly-title').textContent+' in the '+state+' studio view';
   } else {
     $('still').src = './artifacts-qa/'+stations[id].asset+'-'+state+'.png'+release;
     $('still').alt = stations[id].title+' in the '+state+' studio view';
@@ -39,7 +40,13 @@ function displayMode(message, error) {
   $('scene').hidden = usingStill;
   document.querySelector('.orbit-tip').hidden = usingStill;
   $('pins').disabled = usingStill;
-  $('explode').disabled = usingStill && id === 'bridge';
+  const explode = $('explode');
+  const fraction = Number(explode.value);
+  explode.step = usingStill ? '100' : '1';
+  if (usingStill) {
+    explode.value = fraction >= 50 ? '100' : '0';
+    $('explode-value').value = explode.value+'%';
+  }
   updateCaptureButton();
   document.querySelectorAll('[data-view]').forEach(b => {b.disabled=usingStill;});
   if (usingStill) refreshStill();
@@ -144,7 +151,7 @@ function openStation(next,writeHash=false) {
       updateCaptureButton();
     },
     setRole(role, label){
-      const spread = role==='generac' ? .26 : 0;
+      const spread = 0;
       $('explode').value = String(spread*100);
       $('explode-value').value = $('explode').value+'%';
       engine?.setExplosion(spread);

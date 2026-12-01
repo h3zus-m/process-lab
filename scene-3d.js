@@ -6,6 +6,13 @@ const ns = 'http://www.w3.org/2000/svg';
 const vector = (values) => new THREE.Vector3(...values);
 const clamp = THREE.MathUtils.clamp;
 const release = new URL(import.meta.url).search;
+const bridgePinTargets = {
+  generac:'Inverter_Circuit_Carrier',
+  usc:'Warehouse_Count_Bin',
+  vindeep:'Instrument_Under_Test',
+  larsen:'Crawler_Optical_Carriage',
+  banco:'Banco_Radiator_Core',
+};
 
 function studio(renderer) {
   const width = 512, height = 256;
@@ -58,7 +65,12 @@ function collectModel(obj) {
   const meshes = [];
   obj.traverse(node => {
     if (node.userData.pin) groups.set(node.name, node);
-    if (node.userData.explode) moves.push({node, rest:node.position.clone(), delta:vector(node.userData.explode)});
+    if (node.userData.explode) {
+      moves.push({
+        node, rest:node.position.clone(), delta:vector(node.userData.explode),
+        inspection:vector(node.userData.inspectionTravel ?? node.userData.explode),
+      });
+    }
     if (!node.isMesh) return;
     meshes.push(node);
     const materials = (Array.isArray(node.material) ? node.material : [node.material]).map(original => {
@@ -84,6 +96,12 @@ function collectModel(obj) {
       node.userData.cadEdgeMat = edgeMat;
     }
   });
+  obj.updateWorldMatrix(true,true);
+  for (const move of moves) {
+    const {node} = move;
+    move.anchor = node.userData.pin ? vector(node.userData.pin) :
+      node.worldToLocal(new THREE.Box3().setFromObject(node).getCenter(new THREE.Vector3()));
+  }
   return {obj, groups, moves, meshes};
 }
 
@@ -106,7 +124,7 @@ export function createScene(container, onPick, status) {
   const scene = new THREE.Scene();
   const environment = studio(renderer);
   scene.environment = environment.texture;
-  scene.environmentIntensity = .82;
+  scene.environmentIntensity = .93;
   scene.add(new THREE.HemisphereLight(0xe8edf8,0x444051,.74));
   const key = new THREE.DirectionalLight(0xfff4e8,1.85);
   key.position.set(4,8,6);
@@ -122,6 +140,16 @@ export function createScene(container, onPick, status) {
   floor.rotation.x = -Math.PI/2;
   floor.receiveShadow = true;
   scene.add(floor);
+  const guideGeometry = new THREE.BufferGeometry();
+  const guideMaterial = new THREE.LineDashedMaterial({
+    color:0x8eb5d2, dashSize:.047, gapSize:.032, transparent:true,
+    opacity:.58, depthWrite:false, toneMapped:false,
+  });
+  const guides = new THREE.LineSegments(guideGeometry,guideMaterial);
+  guides.frustumCulled = false;
+  guides.visible = false;
+  scene.add(guides);
+  const guideFrom = new THREE.Vector3(), guideTo = new THREE.Vector3();
   const camera = new THREE.OrthographicCamera(-5,5,5,-5,.01,250);
   const direction = vector(views.iso).normalize();
   const cache = new Map();
@@ -226,13 +254,42 @@ export function createScene(container, onPick, status) {
   }
   function arrange() {
     if (!model) return;
-    for (const {node,rest,delta} of model.moves) {
-      node.position.copy(rest).addScaledVector(delta,spread);
+    for (const {node,rest,delta,inspection} of model.moves) {
+      node.position.copy(rest).addScaledVector(storyState ? delta : inspection,spread);
       if (stationId==='deposition' && node.name==='Showerhead_Electrode_Gap' && recipe) {
         node.position.y += ((recipe.spacing-425)/150)*.19;
       }
     }
     model.obj.updateWorldMatrix(true,true);
+    updateGuides();
+  }
+  function updateGuides() {
+    guides.visible = !storyState && !closeUp && spread > .07;
+    if (!guides.visible) return;
+    const capacity = model.moves.length * 2;
+    let position = guideGeometry.getAttribute('position');
+    let distance = guideGeometry.getAttribute('lineDistance');
+    if (position?.count !== capacity) {
+      guideGeometry.dispose();
+      position = new THREE.BufferAttribute(new Float32Array(capacity * 3),3).setUsage(THREE.DynamicDrawUsage);
+      distance = new THREE.BufferAttribute(new Float32Array(capacity),1).setUsage(THREE.DynamicDrawUsage);
+      guideGeometry.setAttribute('position',position);
+      guideGeometry.setAttribute('lineDistance',distance);
+    }
+    let vertex = 0;
+    for (const {node,inspection,anchor} of model.moves) {
+      if (!ancestors(node, parent => parent === visibleRoot)) continue;
+      node.localToWorld(guideTo.copy(anchor));
+      node.parent.worldToLocal(guideFrom.copy(guideTo)).addScaledVector(inspection,-spread);
+      node.parent.localToWorld(guideFrom);
+      position.setXYZ(vertex,guideFrom.x,guideFrom.y,guideFrom.z);
+      distance.setX(vertex++,0);
+      position.setXYZ(vertex,guideTo.x,guideTo.y,guideTo.z);
+      distance.setX(vertex++,guideFrom.distanceTo(guideTo));
+    }
+    position.needsUpdate = true;
+    distance.needsUpdate = true;
+    guideGeometry.setDrawRange(0,vertex);
   }
   function rebuildPins() {
     pins.forEach(p => p.button.remove());
@@ -243,6 +300,8 @@ export function createScene(container, onPick, status) {
       if (stationId==='bridge' && id!==roleGroups[role]) continue;
       const node = model.groups.get(id);
       if (!node) continue;
+      const anchorMove = stationId==='bridge' &&
+        model.moves.find(move => move.node.name===bridgePinTargets[role]);
       const shape = document.createElementNS(ns,'g');
       const path = document.createElementNS(ns,'path');
       const dot = document.createElementNS(ns,'circle');
@@ -255,7 +314,10 @@ export function createScene(container, onPick, status) {
       button.dataset.part = id;
       button.addEventListener('click',() => onPick(id));
       container.append(button);
-      pins.push({id,node,anchor:vector(node.userData.pin),shape,path,dot,button});
+      pins.push({
+        id, node:anchorMove ? anchorMove.node : node,
+        anchor:anchorMove ? anchorMove.anchor : vector(node.userData.pin),shape,path,dot,button,
+      });
     }
   }
   function placePins(w,h) {
@@ -311,7 +373,8 @@ export function createScene(container, onPick, status) {
     const size = cameraBounds.getSize(new THREE.Vector3());
     const midpoint = cameraBounds.getCenter(new THREE.Vector3());
     const aspect = w/h;
-    const half = Math.max(size.y/.79,size.x/(aspect*.83))*.5/zoom;
+    const usage = !storyState && spread > .07 ? .86 : .79;
+    const half = Math.max(size.y/usage,size.x/(aspect*.86))*.5/zoom;
     Object.assign(camera,{left:midpoint.x-half*aspect,right:midpoint.x+half*aspect,
       top:midpoint.y+half,bottom:midpoint.y-half});
     camera.updateProjectionMatrix();
@@ -462,7 +525,7 @@ export function createScene(container, onPick, status) {
       }
       const composite = tiled ? output.getContext('2d', {alpha:false, willReadFrequently:true}) : null;
       if (tiled && !composite) throw new Error('The browser could not assemble the full-size frame.');
-      renderer.setClearColor(0x1d1929, 1);
+      renderer.setClearColor(0x17212c, 1);
       const context = renderer.getContext();
       for (let y = 0; y < height; y += tileHeight) {
         for (let x = 0; x < width; x += tileWidth) {

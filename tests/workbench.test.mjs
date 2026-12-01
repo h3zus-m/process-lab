@@ -143,6 +143,11 @@ test('Every comparison close-up and animation maps to exported hardware', () => 
     const raw=fs.readFileSync(path.join(root,'media',asset+'.glb'));
     const model=JSON.parse(raw.toString('utf8',20,20+raw.readUInt32LE(12)));
     const nodes=new Set(model.nodes.map(node=>node.name));
+    for (const {name,extras} of model.nodes.filter(node=>node.extras?.explode)) {
+      const travel=extras.inspectionTravel;
+      assert.ok(travel?.length===3 && travel.every(Number.isFinite) && travel.some(value=>value!==0),
+        `Missing inspection travel for ${name} in ${asset}`);
+    }
     for (const args of cases) {
       const {phases}=caseStory(...args).comparison;
       for (const phase of phases) {
@@ -180,7 +185,7 @@ test('Blender GLB assets, Cycles QA renders, and dist bundle exist with zero dis
       assert.equal(image.toString('ascii', 12, 16), 'IHDR', `Missing PNG image header: ${rel}`);
       assert.deepEqual([image.readUInt32BE(16), image.readUInt32BE(20)], [3840, 2160], `Unexpected chamber still dimensions: ${rel}`);
     }
-    if (rel.endsWith('-studio.jpg')) {
+    if (/^artifacts-qa\/bridge-.+-(studio|exploded)\.jpg$/.test(rel)) {
       const image = fs.readFileSync(src);
       assert.equal(image.readUInt16BE(0), 0xffd8, `Missing JPEG header: ${rel}`);
       let offset = 2;
