@@ -555,7 +555,7 @@
 .ep-exc-summary { font-size:.82rem; color:var(--ep-soft); margin:.38rem 0 .45rem; line-height:1.48; }
 .workspace .ep-exc-card .ep-sub-specgrid { border-top-color:var(--ep-line); }
 .workspace .ep-exc-card .ep-sub-specgrid dt { color:var(--ep-accent); }
-.workspace .ep-exc-card .ep-sub-specgrid dd { color:var(--ep-fg); }
+.workspace .ep-exc-card .ep-sub-specgrid dd { color:var(--ep-fg); overflow-wrap:anywhere; }
 .ep-proof-stats { margin:.55rem 0 .7rem; }
 .ep-fmea-list { list-style:none; padding:0; margin:0; display:grid; gap:.42rem; }
 .ep-fmea-list li { border-top:1px solid var(--ep-line); padding-top:.42rem; font-size:.8rem; }

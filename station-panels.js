@@ -45,11 +45,12 @@ const driftNotes = detail("How the detectors decide", `
   <p>${source(evidenceLinks.etch + "/tree/main/simulator", "Inspect simulator and detector logic")}</p>`);
 
 function mountEtch(root, hooks) {
+  const driftCase = excursions[2];
   let exposed = 0;
   let timer = 0;
   let mode = "drift";
   let selected = 1;
-  let activeExc = "EXC-003";
+  let activeExc = driftCase.id;
   let pmResetEnabled = true;
   root.innerHTML = `<div class="ep-header"><p class="ep-kicker">Fault detection</p><h3>Chamber telemetry</h3></div>
     <div class="ep-tabs" aria-label="Evidence track"><button data-action="drift" aria-pressed="true">Chamber simulation</button><button data-action="benchmark" aria-pressed="false">Factory benchmark</button></div>
@@ -60,17 +61,22 @@ function mountEtch(root, hooks) {
     timer = 0;
   }
   function updateExcursionCard() {
-    const item = excursions.find(e => e.id === activeExc) || excursions[2];
+    const item = excursions.find(e => e.id === activeExc);
     area.querySelectorAll("[data-exc]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.exc === item.id)));
     const box = area.querySelector("[data-exc-detail]");
     if (!box) return;
     box.innerHTML = `<div class="ep-row"><strong>${item.id}: ${item.fault}</strong><span class="ep-state">${item.tool}</span></div>
       <p class="ep-exc-summary">${item.summary}</p>
       <dl class="ep-sub-specgrid">
-        <div><dt>Z-score drivers</dt><dd>${item.drivers}</dd></div>
-        <div><dt>SQL STEP_2 grain</dt><dd>${item.sqlGrain}</dd></div>
-        <div><dt>Audit capture / FPR</dt><dd>${item.recall} | FPR ${item.fpr}</dd></div>
+        <div><dt>Sensor signals</dt><dd>${item.drivers}</dd></div>
+        <div><dt>Calculation per wafer</dt><dd>${item.sqlGrain}</dd></div>
+        <div><dt>Detection / false-alarm rate</dt><dd>${item.recall} / ${item.fpr}</dd></div>
       </dl>`;
+  }
+  function selectExcursion(item, highlight = true) {
+    activeExc = item.id;
+    updateExcursionCard();
+    hooks.setExcursion?.(highlight, item.parts, item.part);
   }
   function update() {
     const row = trace[leadIn + exposed - 1];
@@ -93,10 +99,7 @@ function mountEtch(root, hooks) {
   function move(value) {
     const wasActive = exposed > 0;
     exposed = Math.max(0, Math.min(200, value));
-    if (wasActive !== (exposed > 0)) {
-      const item = excursions.find(e => e.id === activeExc);
-      hooks.setExcursion?.(exposed > 0, item?.parts, item?.part);
-    }
+    if (activeExc !== driftCase.id || wasActive !== (exposed > 0)) selectExcursion(driftCase, exposed > 0);
     update();
   }
   function runExcursion() {
@@ -121,14 +124,14 @@ function mountEtch(root, hooks) {
     btnReset.setAttribute("aria-pressed", String(pmResetEnabled));
     btnReset.textContent = pmResetEnabled ? "Post-PM EWMA reset: ON" : "Post-PM EWMA reset: OFF";
     readout.textContent = pmResetEnabled
-      ? "0.00% post-PM false alarms (93.5% recall, 99.4% precision) - residual chamber memory cleared on PM restart."
-      : "2.15% healthy false alarms (93.1% recall, 94.5% precision) - stale pre-PM drift biases post-PM runs.";
+      ? "0 of 650 healthy wafers flagged (0.00%). All 189 alarms were correct (100.0% precision)."
+      : "14 of 650 healthy wafers flagged (2.15%). 189 of 203 alarms were correct (93.1% precision).";
     readout.dataset.warn = String(!pmResetEnabled);
   }
   function drift() {
     area.innerHTML = `<p class="ep-intro">A valve feeds chlorine into the chamber. If it slowly overfeeds, each wafer can lose a little more material, like a tap that gradually opens wider.</p>
       <div class="ep-instrument">
-        <div class="ep-row"><h4>Chlorine flow</h4><span class="ep-state" data-state>Baseline</span></div>
+        <div class="ep-row"><h4>Chlorine flow replay (EXC-003)</h4><span class="ep-state" data-state>Baseline</span></div>
         <div class="ep-reading"><strong data-flow></strong><span>standard cubic centimeters<br>per minute</span></div>
         <div class="ep-legend"><span class="ep-raw-key">Wafer mean</span><span class="ep-avg-key">Weighted mean</span><span class="ep-limit-key">Upper limit</span></div>
         <svg viewBox="0 0 310 125" class="ep-chart" role="img" aria-label="Chlorine flow per wafer"></svg>
@@ -136,16 +139,18 @@ function mountEtch(root, hooks) {
       </div>
       <div class="ep-buttons">${btn("run-excursion", "Trigger gas drift (EXC-003)", true)}${btn("reset", "Reset")}${btn("pm-reset", "Post-PM EWMA reset: ON")}</div>
       <p class="ep-pm-note" data-pm-readout aria-live="polite"></p>
+      <p class="ep-caption">The exponentially weighted moving average (EWMA) keeps some memory of past readings. In either simulated preventive maintenance (PM) comparison, it caught 189 of 200 affected wafers (94.5% recall). The toggle compares recorded results while the chlorine replay shows the same original fault.</p>
       <label class="ep-scrub">Replay position <output data-count></output><input type="range" data-step min="0" max="200" value="0" step="1"></label>
       <div class="ep-row ep-caption"><span data-current-wafer></span><span>Simulated chamber B / etcher 02</span></div>
       <section class="ep-block"><h4>First alarm after drift starts</h4>
       <ul class="ep-events">${[
-        ["Cumulative sum (CUSUM)", alarmDelays.sumAlarm], ["Weighted moving average (EWMA)", alarmDelays.weightedAlarm],
+        ["Cumulative sum (CUSUM)", alarmDelays.sumAlarm], ["Exponentially weighted moving average (EWMA)", alarmDelays.weightedAlarm],
         ["Single-wafer Shewhart", alarmDelays.singleAlarm], ["Principal component analysis (PCA)", 15],
       ].map(([name, delay]) => `<li data-delay="${delay}"><span class="ep-dot"></span><span>${name}</span><strong>${delay} wafers</strong><span class="ep-check">Waiting</span></li>`).join("")}</ul></section>
       <div class="ep-hold" data-hold hidden><h4>Modeled chamber interlock (OCAP)</h4><p>I used a weighted-average (EWMA) or multivariate (PCA) alarm to hold this chamber at wafer 8 via an out-of-control action plan (OCAP). The replay continues along the original uncontained trace so you can compare the later detectors.</p><dl class="ep-facts">
       ${small("Wafers protected", "192 / 200")}${small("Net scrap avoided", "$441,600")}${small("Detection time", "18.5 to 0.7 hours")}</dl></div>
-      <section class="ep-block ep-exc-card"><div class="ep-row"><h4>All 4 chamber excursions &amp; SQL STEP_2 grain</h4><span class="ep-state">180,000 rows</span></div>
+      <section class="ep-block ep-exc-card"><div class="ep-row"><h4>Four simulated faults and their sensor signals</h4><span class="ep-state">180,000 readings</span></div>
+        <p class="ep-caption">Inspect each affected part on the teaching model. Structured Query Language (SQL) groups readings from the main recipe step (STEP_2) into one row per wafer. A sigma here is one typical spread of a healthy signal. The chlorine replay uses case 003.</p>
         <div class="ep-tabs ep-exc-tabs" role="group" aria-label="Select simulated excursion">${excursions.map(e => `<button type="button" data-exc="${e.id}" aria-pressed="${e.id === activeExc}">${e.id}</button>`).join("")}</div>
         <div data-exc-detail aria-live="polite"></div>
       </section>
@@ -156,10 +161,12 @@ function mountEtch(root, hooks) {
     action(area, "reset").onclick = () => { stop(); move(0); };
     action(area, "pm-reset").onclick = () => { pmResetEnabled = !pmResetEnabled; updatePmToggle(); };
     area.querySelectorAll("[data-exc]").forEach(b => b.onclick = () => {
-      activeExc = b.dataset.exc;
-      const item = excursions.find(e => e.id === activeExc);
-      updateExcursionCard();
-      if (item) hooks.setExcursion?.(exposed > 0, item.parts, item.part);
+      const item = excursions.find(e => e.id === b.dataset.exc);
+      if (item !== driftCase) {
+        stop();
+        move(0);
+      }
+      selectExcursion(item);
     });
     updateExcursionCard();
     updatePmToggle();
@@ -188,8 +195,14 @@ function mountEtch(root, hooks) {
     mode = next;
     action(root, "drift").setAttribute("aria-pressed", String(mode === "drift"));
     action(root, "benchmark").setAttribute("aria-pressed", String(mode === "benchmark"));
-    hooks.setExcursion?.(mode === "drift" && exposed > 0);
-    if (mode === "drift") drift(); else benchmark();
+    if (mode === "drift") {
+      drift();
+      const item = excursions.find(e => e.id === activeExc);
+      selectExcursion(item, exposed > 0 || item !== driftCase);
+    } else {
+      hooks.setExcursion?.(false);
+      benchmark();
+    }
   }
   action(root, "drift").onclick = () => choose("drift");
   action(root, "benchmark").onclick = () => choose("benchmark");
@@ -221,9 +234,9 @@ function mountDeposition(root, hooks) {
       </tbody></table>
       <p>Variance is the squared spread of non-uniformity across wafers, in squared percentage points. It fell 16.0%, close to the 15.95% calculated by propagating input variation through the model.</p>
       <p>The one-sided process capability index (Cpk) divides the distance to the upper limit by three typical spreads. A bigger gap gives more room for noise. First-pass yield (FPY) counts wafers meeting all four requirements simultaneously, a gain of 5.98 percentage points. Modeled failure modes and effects analysis (FMEA) risk priority numbers (RPN: severity times occurrence times detection difficulty) fell by 80.0% to 86.7% across the four failure modes.</p></section>
-    <section class="ep-block ep-proof-card"><div class="ep-row"><h4>DOE model proof &amp; FMEA RPN reduction</h4><span class="ep-state">32-run full factorial</span></div>
+    <section class="ep-block ep-proof-card"><div class="ep-row"><h4>Experiment fit and modeled risk</h4><span class="ep-state">32 settings combinations</span></div>
       <dl class="ep-facts ep-proof-stats">
-        ${small("Power + Pressure + Interaction", "86.5% of NU%")}${small("Gas ratio (NU% vs. RI)", "p=0.0587 vs |t|=69.14")}${small("LOOCV PRESS / VIF / SW", "0.9647 / 1.00 / 0.9875")}
+        ${small("Unevenness variation due to power, pressure and their interaction", "86.5%")}${small("Gas ratio: unevenness probability value / optical response effect-to-uncertainty ratio", "0.0587 / 69.14")}${small("Held-out fit / variance inflation factor / Shapiro-Wilk statistic", "0.9647 / 1.00 / 0.9875")}
       </dl>
       <ul class="ep-fmea-list">${fmeaRisks.map(r => `<li><div class="ep-row"><strong>${r.mode}</strong><span class="ep-fmea-rpn">${r.baseRpn} -&gt; ${r.optRpn} (${r.reduction})</span></div><small>${r.control}</small></li>`).join("")}</ul>
     </section>
