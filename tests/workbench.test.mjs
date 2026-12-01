@@ -8,7 +8,7 @@ import {fileURLToPath} from 'node:url';
 
 import {findEvidence} from '../advisor.js';
 import {alarmDelays, baselineRecipe, excursions, fmeaRisks, goldenRecipe, inSpec, predictRecipe, responses, roles} from '../models.js';
-import {runtimeFiles} from '../build.mjs';
+import {release, runtimeContents, runtimeFiles} from '../build.mjs';
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 
@@ -46,6 +46,15 @@ test('The film and risk controls agree with the published recipe', () => {
   assert.match(optics.control, /0\.180.*1\.4618/);
   assert.match(particles.control, /3\.58 to 3\.02 Torr/);
   assert.equal(caseStory('deposition').film.result, '99.64% modeled first-pass yield');
+});
+
+test('Browser entry points and their imports reference the same release', () => {
+  const html = runtimeContents('index.html').toString('utf8');
+  assert.ok(html.includes(`./app.js?v=${release}`));
+  assert.ok(html.includes(`./panels.css?v=${release}`));
+  assert.ok(runtimeContents('app.js').includes(`./station-panels.js?v=${release}`));
+  assert.ok(runtimeContents('story.js').includes(`./vendor/mediabunny.min.mjs?v=${release}`));
+  assert.ok(runtimeContents('vendor/GLTFLoader.js').includes(`./three.module.min.js?v=${release}`));
 });
 
 test('Cross-industry bridge contains all 5 work stories, ownership, 4 stakeholder lenses, CAD metadata, trade-offs and glossary', () => {
@@ -128,7 +137,7 @@ test('Blender GLB assets, Cycles QA renders, and dist bundle exist with zero dis
     const dst = path.join(root, 'dist', rel);
     assert.ok(fs.statSync(src).isFile(), `Missing source file: ${rel}`);
     assert.ok(fs.statSync(dst).isFile(), `Missing dist file: ${rel}`);
-    assert.ok(fs.readFileSync(src).equals(fs.readFileSync(dst)), `Stale dist file: ${rel}`);
+    assert.ok(runtimeContents(rel).equals(fs.readFileSync(dst)), `Stale dist file: ${rel}`);
     if (rel.endsWith('.glb') || rel.endsWith('.png')) {
       assert.ok(fs.statSync(src).size > 50000, `Suspiciously small binary asset: ${rel}`);
     }

@@ -1,5 +1,7 @@
 import fs from 'node:fs';
+import {createHash} from 'node:crypto';
 import path from 'node:path';
+import {setTimeout as delay} from 'node:timers/promises';
 import {fileURLToPath} from 'node:url';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
@@ -55,6 +57,8 @@ export const runtimeFiles = [
 ];
 
 const textExtensions = new Set(['.html', '.css', '.js', '.json', '.txt', '.svg']);
+const versionedText = new Set(['.html', '.css', '.js']);
+const runtimeFileSet = new Set(runtimeFiles);
 const forbiddenPattern = new RegExp(
   [
     'mic' + 'ron',
@@ -98,6 +102,31 @@ for (const relative of runtimeFiles) {
   }
 }
 
+const fingerprint = createHash('sha256');
+fingerprint.update(fs.readFileSync(fileURLToPath(import.meta.url), 'utf8').replaceAll('\r\n', '\n'));
+for (const relative of runtimeFiles) {
+  const contents = fs.readFileSync(path.join(root, relative));
+  fingerprint.update(relative);
+  fingerprint.update('\0');
+  fingerprint.update(
+    textExtensions.has(path.extname(relative)) ? contents.toString('utf8').replaceAll('\r\n', '\n') : contents
+  );
+  fingerprint.update('\0');
+}
+export const release = fingerprint.digest('hex').slice(0, 12);
+
+export function runtimeContents(relative) {
+  const contents = fs.readFileSync(path.join(root, relative));
+  if (!versionedText.has(path.extname(relative))) return contents;
+  return Buffer.from(contents.toString('utf8').replace(
+    /(['"])(\.\/[^'"\s]+\.(?:css|js|mjs|svg|woff2))\1/g,
+    (match, quote, url) => {
+      const target = path.posix.join(path.posix.dirname(relative), url);
+      return runtimeFileSet.has(target) ? `${quote}${url}?v=${release}${quote}` : match;
+    },
+  ));
+}
+
 async function removeWithRetry(target) {
   for (let attempt = 0; ; attempt++) {
     try {
@@ -115,8 +144,8 @@ fs.mkdirSync(staging, {recursive: true});
 for (const relative of runtimeFiles) {
   const target = path.join(staging, relative);
   fs.mkdirSync(path.dirname(target), {recursive: true});
-  fs.copyFileSync(path.join(root, relative), target);
+  fs.writeFileSync(target, runtimeContents(relative));
 }
 await removeWithRetry(dist);
 fs.renameSync(staging, dist);
-console.log(`Built ${runtimeFiles.length} verified runtime files into dist/.`);
+console.log(`Built ${runtimeFiles.length} verified runtime files into dist/ for release ${release}.`);
