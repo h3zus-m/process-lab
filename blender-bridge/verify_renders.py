@@ -75,13 +75,14 @@ def render_pair(name, studio=False, selected_role=None, large_output=None):
         raise RuntimeError("Missing selectable geometry or exploded travel in "+name)
     scene = bpy.context.scene
     scene.render.engine = "CYCLES"
-    scene.cycles.samples = 32 if studio else 18
-    if studio:
+    full_resolution = studio or name != "bridge-hardware"
+    scene.cycles.samples = 32 if full_resolution else 18
+    if full_resolution:
         use_gpu(scene)
     scene.cycles.use_denoising = True
     scene.cycles.max_bounces = 5
     scene.render.resolution_x, scene.render.resolution_y = (
-        (7680, 4320) if large_output else (3840, 2160) if studio else (1000, 760)
+        (7680, 4320) if large_output else (3840, 2160) if full_resolution else (1000, 760)
     )
     scene.render.resolution_percentage = 100
     scene.render.image_settings.file_format = "PNG"

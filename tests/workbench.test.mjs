@@ -175,6 +175,11 @@ test('Blender GLB assets, Cycles QA renders, and dist bundle exist with zero dis
     if (rel.endsWith('.glb') || rel.endsWith('.png')) {
       assert.ok(fs.statSync(src).size > 50000, `Suspiciously small binary asset: ${rel}`);
     }
+    if (/^artifacts-qa\/(etch-chamber-fdc|pecvd-chamber-doe)-(closed|exploded)\.png$/.test(rel)) {
+      const image = fs.readFileSync(src);
+      assert.equal(image.toString('ascii', 12, 16), 'IHDR', `Missing PNG image header: ${rel}`);
+      assert.deepEqual([image.readUInt32BE(16), image.readUInt32BE(20)], [3840, 2160], `Unexpected chamber still dimensions: ${rel}`);
+    }
     if (rel.endsWith('-studio.jpg')) {
       const image = fs.readFileSync(src);
       assert.equal(image.readUInt16BE(0), 0xffd8, `Missing JPEG header: ${rel}`);
