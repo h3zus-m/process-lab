@@ -573,50 +573,108 @@ def microinverter(parent):
     b.finish()
 
 
-def brazing(parent):
-    # Industrial 316L/Inconel continuous-furnace carrier platen with convection slots & thermal rails.
-    base = Mesh("Furnace_Brazing_Carrier", parent)
-    for side in (-1, 1):
-        base.box((0, side * .813, .09), (3.04, .134, .14), "dark", .015)
-    for i in range(-8, 9):
-        base.box((i * .174, 0, .093), (.118, 1.51, .131), "base", .006)
-    for y in (-.42, .42):
-        base.box((0, y, .039), (2.81, .075, .078), "dark", .008)
-    for x in (-1.34, 1.34):
-        base.box((x, 0, .31), (.14, 1.62, .26), "shell", .015)
-        for y in (-.70, .70):
-            base.drum((x, y, .45), .055, .026, "turned", n=6)
-    for y in (-.64, .64):
-        base.box((0, y, .235), (2.74, .075, .095), "turned", .008)
-    base.finish()
+def flat_tube(mesh, x0, x1, y, z, width, height, mat, wall=.011):
+    """Extrude a hollow rounded rectangle along the flow axis."""
+    def loop(x, w, h):
+        r = min(w, h) * .31
+        corners = [(1, 1), (-1, 1), (-1, -1), (1, -1)]
+        return mesh.points(
+            (x, y + sy * (w / 2 - r) + r * math.cos(angle),
+             z + sz * (h / 2 - r) + r * math.sin(angle))
+            for index, (sy, sz) in enumerate(corners)
+            for angle in (index * TAU / 4 + step * TAU / 32 for step in range(9))
+        )
 
-    # Aluminum flat-tube radiator core & louvered fin matrix inside stamped header manifolds.
-    g = group("Banco_Radiator_Core", parent, travel=(0, 0, .44))
-    b = Mesh("Header_Plates_and_Flat_Tubes", g)
-    for x in (-1.12, 1.12):
-        b.box((x, 0, .51), (.15, 1.24, .30), "shell", .018)
-        b.drum((x, -.12, .75), .098, .20, "turned", n=32, bore=.066)
-        b.drum((x, -.12, .85), .112, .026, "turned", n=32, bore=.066)
-    for j in range(11):
-        y = -.54 + j * .108
-        b.box((0, y, .52), (2.16, .034, .165), "turned", .004)
-        if j < 10:
-            pts = [(-1.02 + i * .048, y + .054 + (.026 if i % 2 else -.026), .575) for i in range(43)]
-            b.tube(pts, .007, "shell", 6, False)
+    outer = [loop(x, width, height) for x in (x0, x1)]
+    inner = [loop(x, width - wall * 2, height - wall * 2) for x in (x0, x1)]
+    for i in range(len(outer[0])):
+        j = (i + 1) % len(outer[0])
+        mesh.face((outer[0][i], outer[0][j], outer[1][j], outer[1][i]), mat)
+        mesh.face((inner[0][j], inner[0][i], inner[1][i], inner[1][j]), mat)
+        mesh.face((outer[0][j], outer[0][i], inner[0][i], inner[0][j]), mat)
+        mesh.face((outer[1][i], outer[1][j], inner[1][j], inner[1][i]), mat)
+
+
+def brazing(parent):
+    # Display geometry. The inspection opening, tube motion and clearances are illustrative.
+    M["banco_carrier"] = material("Banco graphite heat-resistant carrier", (.075, .108, .141), .62, .34)
+    M["banco_header"] = material("Banco satin aluminum header", (.43, .53, .61), .70, .30)
+    M["banco_fin"] = material("Banco rolled aluminum fins", (.44, .52, .57), .48, .37)
+    M["banco_tube"] = material("Banco inspection tube blue witness tint", (.046, .34, .62), .57, .28)
+    M["banco_witness"] = material("Banco warm joint witness tint", (.75, .31, .082), .58, .36)
+    M["banco_steel"] = material("Banco ground stainless guide pins", (.69, .75, .80), .82, .22)
+    M["banco_shield"] = material("Banco heat shield ceramic", (.55, .46, .34), .09, .54)
+
+    base = group("Furnace_Brazing_Carrier", parent, pin=(1.22, -.77, .17))
+    b = Mesh("Banco_Vented_Carrier_and_Shields", base)
+    for y in (-.84, .84):
+        b.box((0, y, .137), (3.16, .16, .205), "banco_carrier", .026)
+        b.box((0, y, .244), (3.02, .072, .019), "banco_header", .006)
+    for x in (-1.47, 1.47):
+        b.box((x, 0, .133), (.16, 1.64, .19), "banco_carrier", .024)
+        for y in (-.77, .77):
+            b.box((x, y, .075), (.28, .28, .15), "dark", .028)
+            b.drum((x, y, .254), .052, .032, "banco_steel", n=6)
+    for i in range(-8, 9):
+        b.box((i * .165, 0, .125), (.088, 1.55, .092), "banco_carrier", .008)
+    for y in (-.685, .685):
+        for x in (-.91, -.31, .31, .91):
+            b.box((x, y, .324), (.52, .105, .155), "banco_shield", .026)
+        for x in (-1.17, 1.17):
+            b.box((x, y, .324), (.15, .16, .16), "banco_header", .018)
     b.finish()
 
-    # Illustrative shouldered guide pins. Actual joint clearances are not encoded at scale.
-    g = group("Banco_Alignment_Fixture", parent, travel=(0, 0, 1.02))
-    b = Mesh("Tube_Alignment_Guide_and_Pins", g)
-    for x in (-.88, .88):
-        b.box((x, 0, .69), (.095, 1.62, .065), "dark", .010)
-        b.box((x, 0, .728), (.055, 1.50, .016), "ceramic", .004)
-        for y in (-.72, 0.0, .72):
-            b.drum((x, y, .54), .042, .24, "turned", n=48)
-            b.drum((x, y, .67), .058, .025, "copper", n=48, bore=.026)
-            b.drum((x, y, .76), .052, .035, "black", n=6)
-    for y in (-.76, .76):
-        b.box((0, y, .685), (1.84, .072, .062), "shell", .008)
+    core = group("Banco_Radiator_Core", parent, pin=(.91, -.42, .57), travel=(0, 0, .36))
+    b = Mesh("Banco_Stamped_Headers_and_Folded_Fins", core)
+    row_y = -.39
+    for x in (-1.20, 1.20):
+        if x < 0:
+            b.box((x, 0, .55), (.30, 1.32, .29), "banco_header", .049)
+        else:
+            b.box((x, .225, .55), (.30, .88, .29), "banco_header", .039)
+            b.box((x, -.575, .55), (.30, .15, .29), "banco_header", .028)
+            b.box((x, row_y, .446), (.30, .23, .082), "banco_header", .017)
+            b.box((x, row_y, .671), (.30, .23, .067), "banco_header", .017)
+        b.box((x, .619, .591), (.35, .055, .124), "banco_steel", .015)
+        flat_tube(b, x-.037, x+.037, .43, .731, .19, .12, "banco_header", .020)
+        b.drum((x, .43, .737), .073, .131, "banco_header", n=64, bore=.045)
+        b.drum((x, .43, .810), .088, .029, "banco_steel", n=64, bore=.046)
+    for i in range(9):
+        y = -.52 + .13 * i
+        if i != 1:
+            flat_tube(b, -1.11, 1.09, y, .553, .079, .118, "banco_header")
+        if i in (0, 1, 8):
+            continue
+        folds = [(-1.055 + j * .048, y + .064 + (.024 if j % 2 else -.024)) for j in range(45)]
+        for (xa, ya), (xb, yb) in zip(folds, folds[1:]):
+            vertices = b.points([(xa, ya, .51), (xb, yb, .51), (xb, yb, .594), (xa, ya, .594),
+                                 (xa, ya+.004, .51), (xb, yb+.004, .51), (xb, yb+.004, .594), (xa, ya+.004, .594)])
+            for face in ((0,1,2,3), (7,6,5,4), (3,2,6,7), (4,5,1,0)):
+                b.face([vertices[index] for index in face], "banco_fin")
+    flat_tube(b, 1.025, 1.37, row_y, .553, .177, .167, "banco_header", .028)
+    flat_tube(b, 1.012, 1.034, row_y, .553, .181, .171, "banco_witness", .028)
+    b.finish()
+
+    pivot = group("Banco_Tube_Pivot", core, offset=(-1.05, row_y, .553), pin=(2.05, 0, 0))
+    b = Mesh("Banco_Moving_Flat_Tube", pivot)
+    flat_tube(b, -.035, 2.17, 0, 0, .101, .091, "banco_tube", .012)
+    flat_tube(b, 2.10, 2.163, 0, 0, .103, .094, "banco_steel", .013)
+    b.finish()
+    group("Banco_Joint_View", core, offset=(1.01, row_y, .57), pin=(0, 0, 0))
+
+    guide = group("Banco_Alignment_Fixture", parent, pin=(.93, -.39, .75), travel=(0, 0, .86))
+    b = Mesh("Banco_Clamping_Bridge_and_Guide_Pins", guide)
+    b.box((.93, -.19, .875), (.225, 1.17, .102), "banco_carrier", .021)
+    b.box((.93, -.19, .931), (.178, 1.13, .020), "banco_steel", .008)
+    for x, y in ((.93, -.53), (.93, -.25)):
+        b.turn((x, y, .695), [(.036,-.116), (.052,-.092), (.052,.077), (.072,.079),
+                             (.072,.12), (.044,.13), (.044,.23), (.035,.24), (0,.24), (0,-.116)],
+               "banco_steel", n=64)
+        b.drum((x,y,.846), .083, .048, "banco_witness", n=64, bore=.047)
+        b.drum((x,y,.956), .068, .036, "banco_carrier", n=6)
+    for y in (-.737,.354):
+        b.box((.93, y, .714), (.17,.15,.30), "banco_header", .021)
+        b.drum((.93,y,.954), .052,.032,"banco_steel",n=6)
     b.finish()
 
 

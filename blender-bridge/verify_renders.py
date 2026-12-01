@@ -18,7 +18,7 @@ BRIDGE_ROLES = {
     "usc": ("USC_Picking_Bin", (.48, -1, .56), .36),
     "vindeep": ("Vindeep_Calibration_Bench", (.33, -1, .42), .38),
     "larsen": ("LT_Weld_Crawler", (.79, -1, .49), .44),
-    "banco": ("Banco_Brazing_Fixture", (.36, -1, .74), .70),
+    "banco": ("Banco_Brazing_Fixture", (.72, -1, .78), .24),
 }
 
 
@@ -66,7 +66,7 @@ def use_gpu(scene):
         scene.cycles.device = "GPU"
 
 
-def render_pair(name, studio=False):
+def render_pair(name, studio=False, selected_role=None, large_output=None):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.ops.import_scene.gltf(filepath=str(ROOT / "media" / (name+".glb")))
     meshes = [obj for obj in bpy.context.scene.objects if obj.type=="MESH"]
@@ -80,7 +80,9 @@ def render_pair(name, studio=False):
         use_gpu(scene)
     scene.cycles.use_denoising = True
     scene.cycles.max_bounces = 5
-    scene.render.resolution_x, scene.render.resolution_y = (3840, 2160) if studio else (1000, 760)
+    scene.render.resolution_x, scene.render.resolution_y = (
+        (7680, 4320) if large_output else (3840, 2160) if studio else (1000, 760)
+    )
     scene.render.resolution_percentage = 100
     scene.render.image_settings.file_format = "PNG"
     scene.world = bpy.data.worlds.new("Neutral industrial light tent")
@@ -90,6 +92,11 @@ def render_pair(name, studio=False):
     bpy.ops.mesh.primitive_plane_add(size=300, location=(0,0,-.011))
     floor = bpy.data.materials.new("Charcoal photo sweep")
     floor.diffuse_color = (.027,.044,.059,1)
+    if selected_role == "banco":
+        floor.use_nodes = True
+        shader = floor.node_tree.nodes.get("Principled BSDF")
+        shader.inputs["Base Color"].default_value = (.034,.048,.067,1)
+        shader.inputs["Roughness"].default_value = .63
     bpy.context.object.data.materials.append(floor)
     softbox("Long key",(-4,-5,7),(0,0,1.5),1100,5,7,(.95,.97,1))
     softbox("Silver rim",(3,4,7),(0,0,2),1400,3,6,(.77,.86,1))
@@ -107,6 +114,8 @@ def render_pair(name, studio=False):
         scene.render.image_settings.quality = 96
         stations = {role: bpy.data.objects[group_name] for role, (group_name, _, _) in BRIDGE_ROLES.items()}
         for role, (_, direction, travel) in BRIDGE_ROLES.items():
+            if selected_role and role != selected_role:
+                continue
             root = stations[role]
             for other in stations.values():
                 for child in other.children_recursive:
@@ -118,7 +127,7 @@ def render_pair(name, studio=False):
                     obj.location += Vector((x, -z, y)) * travel
             detail = [obj for obj in root.children_recursive if obj.type == "MESH"]
             frame(camera, detail, Vector(direction).normalized(), 16 / 9)
-            scene.render.filepath = str(output / f"bridge-{role}-studio.jpg")
+            scene.render.filepath = str(Path(large_output).resolve() if large_output else output / f"bridge-{role}-studio.jpg")
             bpy.ops.render.render(write_still=True)
         return
     for state in ("closed", "exploded"):
@@ -134,6 +143,12 @@ def render_pair(name, studio=False):
 
 if __name__ == "__main__":
     names = sys.argv[sys.argv.index("--")+1:] if "--" in sys.argv else ASSETS
+    if names[0:1] == ["banco-studio"]:
+        if len(names) > 2:
+            raise ValueError("Pass at most one output path for the 8K Banco render")
+        render_pair("bridge-hardware", studio=True, selected_role="banco",
+                    large_output=names[1] if len(names)==2 else None)
+        sys.exit(0)
     for name in names:
         if name == "bridge-studio":
             render_pair("bridge-hardware", studio=True)

@@ -156,13 +156,23 @@ const followThrough = {
   },
 };
 
+const bancoSeating = [
+  {part:'Banco_Radiator_Core', pivot:'Banco_Tube_Pivot', tilt:[.117,0], slideX:[-.14,0], timing:[.27,.95]},
+  {part:'Banco_Alignment_Fixture', slideY:[.29,0], timing:[0,.75]},
+];
+const bancoJoint = {frameTarget:'Banco_Joint_View', frameSpan:1.65, marker:'Banco_Joint_View'};
+const holdMotion = (motion, index) => Array.isArray(motion)
+  ? motion.map(item => holdMotion(item,index))
+  : Object.fromEntries(Object.entries(motion).map(([key,value]) =>
+    [key,key!=='timing' && Array.isArray(value) ? [value[index],value[index]] : value]));
+
 const illustrativeMotion = {
   generac: [null,null,{part:'Inverter_Circuit_Carrier', travel:[-.22,0]}],
   vindeep: [null,null,{part:'Instrument_Under_Test', pivot:'Field_Needle_Pivot', tilt:[-.74,0]}],
   banco: [
-    {part:'Banco_Radiator_Core', tilt:[.12,.12]},
-    {part:'Banco_Radiator_Core', tilt:[.12,.12]},
-    {part:'Banco_Radiator_Core', tilt:[.12,0]},
+    holdMotion(bancoSeating,0),
+    holdMotion(bancoSeating,0),
+    bancoSeating,
   ],
   usc: [null,null,{part:'Warehouse_Stock_Bin', travel:[-.31,0]}],
   larsen: [null,null,{part:'Crawler_Optical_Carriage', travel:[-.25,.25]}],
@@ -207,29 +217,28 @@ const phaseNotes = {
     detail: 'The carriage travel illustrates the inspection pass. The before figure comes from the case comparison, not a measurement of this model.',
   },
   banco: {
-    part: 'Banco_Radiator_Core', point: 'Tube-to-header joint', spread: .39,
+    part: 'Banco_Radiator_Core', point: 'Tube-to-header joint', spread: 0,
     phases: ['Tilt changes the gap around the tube','Seat the tube against the guide pins','Check the straight seating before heating'],
-    action: 'I specified guide pins to locate the tube. Replay or scrub to see the illustrated tilt straighten at the joint.',
-    detail: 'The angle is exaggerated. The documented 0.1 millimeter target gap is about the thickness of paper and lets the filler flow around the tube.',
+    action: 'Replay to see the guide pins lower around the blue tube. The tube straightens and slides into the header opening.',
+    detail: 'Blue identifies the moving tube and warm metal marks the opening. The inspection opening and motion are exaggerated to show the seating check. The case target clearance was 0.1 millimeter, about the thickness of a sheet of paper.',
   },
 };
-
-const holdStill = movement => Object.fromEntries(Object.entries(movement).map(([key,value]) =>
-  [key,Array.isArray(value) ? [value[0],value[0]] : value]));
-const holdAfter = movement => Object.fromEntries(Object.entries(movement).map(([key,value]) =>
-  [key,Array.isArray(value) ? [value[1],value[1]] : value]));
 
 function comparisonFor(key, before, after) {
   const note = phaseNotes[key];
   const working = illustrativeMotion[key]?.[2];
-  const pose = {part:note.part, point:note.point, spread:note.spread, yaw:0, fixedView:true};
+  const pose = {part:note.part, point:note.point, spread:note.spread, yaw:0, fixedView:true,
+    ...(key==='banco' ? bancoJoint : {})};
   return {
     detail:note.detail,
     phases: [
-      {...pose, label:'Before', title:note.phases[0], text:before, value:key==='etch' ? 1 : 0, movement:working && holdStill(working)},
+      {...pose, label:'Before', title:note.phases[0], text:before, value:key==='etch' ? 1 : 0, movement:working && holdMotion(working,0),
+        ...(key==='banco' ? {point:'Tilted tube',marker:'Banco_Tube_Pivot'} : {})},
       {...pose, label:'In progress', title:note.phases[1], text:note.action, value:1, movement:working,
-        part:note.actionPart ?? pose.part, point:note.actionPoint ?? pose.point},
-      {...pose, label:'After', title:note.phases[2], text:after, value:key==='etch' ? 0 : 1, movement:working && holdAfter(working)},
+        part:note.actionPart ?? pose.part, point:note.actionPoint ?? pose.point,
+        ...(key==='banco' ? {point:'Lowering guide pins',marker:'Banco_Alignment_Fixture'} : {})},
+      {...pose, label:'After', title:note.phases[2], text:after, value:key==='etch' ? 0 : 1, movement:working && holdMotion(working,1),
+        ...(key==='banco' ? {point:'Seated joint'} : {})},
     ],
   };
 }
@@ -241,8 +250,11 @@ export function caseStory(station, roleId) {
     ? {...projects[station], figures: projectFigures[station]}
     : {title:role.object, context:role.name+' | Case study', frames:experience[key], chart:role.chart, controls:controls[key]};
   const follow = followThrough[key];
-  const frames = [...base.frames,follow.clip].map((frame,index) =>
-    ({...frame,movement:illustrativeMotion[key]?.[index]}));
+  const frames = [...base.frames,follow.clip].map((frame,index) => ({
+    ...frame, movement:illustrativeMotion[key]?.[index],
+    ...(key==='banco' && index<=2 ? {...bancoJoint,frameSpan:1.78,spread:0,
+      marker:index===2 ? 'Banco_Alignment_Fixture' : 'Banco_Tube_Pivot'} : {}),
+  }));
   return {...base,frames,film:filmCases[key],before:follow.before,after:follow.after,checks:follow.checks,
     comparison:comparisonFor(key,follow.before,follow.after)};
 }

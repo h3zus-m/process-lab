@@ -5,6 +5,7 @@ import {stations, views, roleGroups} from './assembly-controls.js';
 const ns = 'http://www.w3.org/2000/svg';
 const vector = (values) => new THREE.Vector3(...values);
 const clamp = THREE.MathUtils.clamp;
+const release = new URL(import.meta.url).search;
 
 function studio(renderer) {
   const canvas = document.createElement('canvas');
@@ -129,7 +130,8 @@ export function createScene(container, onPick, status) {
   }
   function paintMaterials() {
     if (!model) return;
-    const isolatingBridge = stationId==='bridge' && Boolean(activeSubpart);
+    const banco = stationId==='bridge' && role==='banco';
+    const isolatingBridge = stationId==='bridge' && !banco && Boolean(activeSubpart);
     for (const mesh of model.meshes) {
       const group = selectability(mesh);
       const alert = excursion && stationId==='etch' && excursionParts.includes(group?.name);
@@ -154,7 +156,8 @@ export function createScene(container, onPick, status) {
       }
       if (mesh.userData.cadEdgeMat) {
         mesh.userData.cadEdgeMat.color.setHex(alert ? 0xf97316 : highlight ? 0x38bdf8 : 0x94a3b8);
-        mesh.userData.cadEdgeMat.opacity = alert ? .55 : highlight ? (stationId==='bridge' ? .46 : .34) : ghosted ? .08 : .13;
+        mesh.userData.cadEdgeMat.opacity = banco ? (highlight ? .17 : .035)
+          : alert ? .55 : highlight ? (stationId==='bridge' ? .46 : .34) : ghosted ? .08 : .13;
       }
     }
   }
@@ -316,11 +319,11 @@ export function createScene(container, onPick, status) {
     return true;
   }
   function restoreStoryMovement() {
-    const movement = storyState?.movement;
-    if (!movement) return;
-    movement.node.rotation.z = movement.rotation;
-    movement.node.position.z = movement.position;
-    storyState.movement = null;
+    for (const {node,rotation,position} of storyState?.movement ?? []) {
+      node.rotation.z = rotation;
+      node.position.copy(position);
+    }
+    if (storyState) storyState.movement = [];
   }
   function endStory() {
     if (!storyState) return;
@@ -365,21 +368,36 @@ export function createScene(container, onPick, status) {
     }
     restoreStoryMovement();
     arrange();
-    const motion = shot.movement;
-    const moved = motion && visibleRoot.getObjectByName(motion.pivot ?? motion.part);
-    if (moved) {
-      storyState.movement = {node:moved, rotation:moved.rotation.z, position:moved.position.z};
-      if (motion.tilt) moved.rotation.z += THREE.MathUtils.lerp(...motion.tilt,ease);
-      if (motion.travel) moved.position.z += THREE.MathUtils.lerp(...motion.travel,ease);
+    for (const motion of [].concat(shot.movement ?? [])) {
+      const moved = visibleRoot.getObjectByName(motion.pivot ?? motion.part);
+      if (!moved) continue;
+      storyState.movement.push({node:moved, rotation:moved.rotation.z, position:moved.position.clone()});
+      const [start,end] = motion.timing ?? [0,1];
+      const time = clamp((progress-start)/(end-start),0,1);
+      const eased = time*time*(3-2*time);
+      if (motion.tilt) moved.rotation.z += THREE.MathUtils.lerp(...motion.tilt,eased);
+      if (motion.travel) moved.position.z += THREE.MathUtils.lerp(...motion.travel,eased);
+      if (motion.slideX) moved.position.x += THREE.MathUtils.lerp(...motion.slideX,eased);
+      if (motion.slideY) moved.position.y += THREE.MathUtils.lerp(...motion.slideY,eased);
       moved.updateWorldMatrix(true,true);
     }
+    const joint = shot.frameTarget && visibleRoot.getObjectByName(shot.frameTarget);
     if (shot.fixedView && storyState.comparisonCamera) camera.copy(storyState.comparisonCamera);
     else {
-      frameModel(width,height);
+      if (joint) {
+        const center = joint.getWorldPosition(new THREE.Vector3());
+        camera.position.copy(center).addScaledVector(vector([-.70,.84,1]).normalize(),30);
+        camera.lookAt(center);
+        const halfWidth = shot.frameSpan/2;
+        const halfHeight = halfWidth*height/width;
+        Object.assign(camera,{left:-halfWidth,right:halfWidth,top:halfHeight,bottom:-halfHeight});
+        camera.updateProjectionMatrix();
+        camera.updateMatrixWorld();
+      } else frameModel(width,height);
       if (shot.fixedView) storyState.comparisonCamera = camera.clone();
     }
     renderer.render(scene,camera);
-    const node = visibleRoot.getObjectByName(shot.part);
+    const node = visibleRoot.getObjectByName(shot.marker ?? shot.part);
     let point = null;
     if (node) {
       const anchor = node.userData.pin
@@ -457,7 +475,7 @@ export function createScene(container, onPick, status) {
       if (ticket===revision && !graphicsLost) status('Studio still while model loads',true);
     }, 7000);
     try {
-      if (!cache.has(id)) cache.set(id,loader.loadAsync('./media/'+stations[id].asset+'.glb').then(g=>collectModel(g.scene)));
+      if (!cache.has(id)) cache.set(id,loader.loadAsync('./media/'+stations[id].asset+'.glb'+release).then(g=>collectModel(g.scene)));
       const loaded = await cache.get(id);
       if (ticket!==revision || graphicsLost) return;
       model = loaded;

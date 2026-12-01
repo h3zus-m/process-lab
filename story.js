@@ -538,7 +538,8 @@ export function mountStories({engine,current,onOpen}) {
     onOpen();
     const selection=current();
     const story=caseStory(selection.station,selection.role);
-    const showing={...selection,story,index:0,live:null,still:null,plots:[],phaseViews:[],scale:PREVIEW_SCALE};
+    const previewScale=selection.station==='bridge' && selection.role==='banco' && innerWidth>=961 ? .75 : PREVIEW_SCALE;
+    const showing={...selection,story,index:0,live:null,still:null,plots:[],phaseViews:[],scale:previewScale,previewScale};
     state=showing;
     const live=engine();
     if (ctx && live?.beginStory()) showing.live=live;
@@ -639,7 +640,7 @@ export function mountStories({engine,current,onOpen}) {
     } catch {
       finish(null);
     } finally {
-      renderAt(PREVIEW_SCALE);
+      renderAt(selection.previewScale);
     }
   };
   function clipName(selection,width,height) {
@@ -661,7 +662,7 @@ export function mountStories({engine,current,onOpen}) {
       recorder.start();
     } catch {
       stream?.getTracks().forEach(track=>track.stop());
-      renderAt(PREVIEW_SCALE);
+      renderAt(state.previewScale);
       status.textContent='This browser could not start the recording. The 8K still is still available.';
       return;
     }
@@ -681,7 +682,7 @@ export function mountStories({engine,current,onOpen}) {
       if (saved) saveBlob(blob,filename);
       recording=null;
       if (state===selection) {
-        renderAt(PREVIEW_SCALE);
+        renderAt(selection.previewScale);
         locked(false);
         status.textContent=saved ? '4K clip saved.'
           : (session.failed || blob) ? 'This browser could not encode the recording. The 8K still is available.' : 'No clip was saved.';
@@ -742,7 +743,7 @@ export function mountStories({engine,current,onOpen}) {
     } finally {
       exporting=null;
       if (state===selection) {
-        renderAt(PREVIEW_SCALE);
+        renderAt(selection.previewScale);
         locked(false);
       }
     }

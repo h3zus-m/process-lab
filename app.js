@@ -7,6 +7,7 @@ import {mountStories, addProjectFigures} from './story.js';
 const $ = id => document.getElementById(id);
 const setPressed = (element,state) => element.setAttribute('aria-pressed',String(state));
 const icon = name => `<svg class="icon" aria-hidden="true"><use href="#i-${name}"/></svg>`;
+const release = new URL(import.meta.url).search;
 let id = 'etch', panel, engine, usingStill = false, pins = true;
 let stillStatus = 'Studio still';
 let bridgeRole = 'generac', activeCapture = false, bridgePart = null;
@@ -147,8 +148,14 @@ function openStation(next,writeHash=false) {
       updateCaptureButton();
     },
     setRole(role, label){
+      if (role==='banco' || bridgeRole==='banco') {
+        const spread = role==='banco' ? 0 : .42;
+        $('explode').value = String(spread*100);
+        $('explode-value').value = $('explode').value+'%';
+        engine?.setExplosion(spread);
+      }
       bridgeRole = role;
-      $('bridge-studio').href = './artifacts-qa/bridge-'+role+'-studio.jpg';
+      $('bridge-studio').href = './artifacts-qa/bridge-'+role+'-studio.jpg'+release;
       $('bridge-save-status').textContent = '';
       engine?.setRole(role);
       inspect(roleGroups[role]);
@@ -161,6 +168,10 @@ function openStation(next,writeHash=false) {
       if (active) inspect(primaryPart || 'Cl2_MFC_Valve');
     },
   });
+  if (id==='bridge') {
+    const role=new URLSearchParams(location.search).get('case');
+    if (Object.hasOwn(roleGroups,role)) panel.selectRole(role);
+  }
   addProjectFigures(id,$('station-panel'));
 }
 function updateCaptureButton() {

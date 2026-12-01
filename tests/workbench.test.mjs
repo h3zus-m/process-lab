@@ -115,11 +115,23 @@ test('Every illustrated sequence shows before, action, after and follow-up and p
     assert.ok(story.controls.every(sequence => sequence.length === 3));
     for (const stage of story.frames) {
       assert.ok(role.subparts.some(([part]) => part === stage.part));
-      if (stage.movement) assert.ok(role.subparts.some(([part]) => part === stage.movement.part));
+      for (const movement of [].concat(stage.movement ?? [])) {
+        assert.ok(role.subparts.some(([part]) => part === movement.part));
+      }
       assert.ok(stage.text.length > 90);
     }
     assert.ok(story.chart.bars.length);
   }
+});
+
+test('Banco comparison moves one tube and its fixture through distinct poses', () => {
+  const [before, action, after] = caseStory('bridge','banco').comparison.phases;
+  assert.ok([before, action, after].every(phase => phase.frameTarget === 'Banco_Joint_View'));
+  assert.equal(action.movement[0].pivot,'Banco_Tube_Pivot');
+  assert.equal(action.movement[1].part,'Banco_Alignment_Fixture');
+  assert.ok(before.movement[0].tilt[0] > 0);
+  assert.ok(before.movement[1].slideY[0] > 0);
+  assert.deepEqual(after.movement.map(move => move.tilt ?? move.slideY),[[0,0],[0,0]]);
 });
 
 test('Local Evidence Advisor retrieves verified technical and role records', () => {
