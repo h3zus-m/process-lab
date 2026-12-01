@@ -56,7 +56,7 @@ export const runtimeFiles = [
   'fonts/OFL.txt',
 ];
 
-const textExtensions = new Set(['.html', '.css', '.js', '.json', '.txt', '.svg']);
+const textExtensions = new Set(['.html', '.css', '.js', '.mjs', '.json', '.txt', '.svg']);
 const versionedText = new Set(['.html', '.css', '.js']);
 const runtimeFileSet = new Set(runtimeFiles);
 const forbiddenPattern = new RegExp(
