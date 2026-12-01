@@ -334,8 +334,9 @@ export function mountStories({engine,current,onOpen}) {
   const prefersStill=matchMedia('(prefers-reduced-motion: reduce)');
   const supported = type => globalThis.MediaRecorder && canvas.captureStream && MediaRecorder.isTypeSupported(type);
   const type4k = ['video/webm;codecs=vp8','video/webm'].find(supported);
-  record.hidden=typeof VideoEncoder!=='function';
-  record4k.hidden=!type4k;
+  const canEncode = typeof VideoEncoder==='function';
+  record.hidden=!canEncode;
+  record4k.hidden=!canEncode && !type4k;
   let state=null;
   let animation=0;
   let recording=null;
@@ -703,22 +704,24 @@ export function mountStories({engine,current,onOpen}) {
     status.textContent='Recording a silent 4K clip.';
     if (selection.compare) replayComparison(); else animate(0);
   }
-  record.onclick=async()=>{
+  async function exportClip(scale) {
     if (!state?.renderedLive || recording || exporting) return;
     stopPlayback();
     const selection=state;
+    const is8K=scale===EXPORT_SCALE;
+    const format=is8K ? '8K' : '4K';
     const signalController=new AbortController();
     exporting=signalController;
     locked(true);
-    status.textContent='Preparing the 8K video encoder…';
+    status.textContent=`Preparing the ${format} video encoder…`;
     let output;
     try {
       const {Output, BufferTarget, WebMOutputFormat, CanvasSource}=await import('./vendor/mediabunny.min.mjs');
       signalController.signal.throwIfAborted();
-      renderAt(EXPORT_SCALE);
+      renderAt(scale);
       const {width,height}=canvas;
       output=new Output({format:new WebMOutputFormat(),target:new BufferTarget()});
-      const source=new CanvasSource(canvas,{codec:'vp9',bitrate:56_000_000,latencyMode:'quality',keyFrameInterval:2});
+      const source=new CanvasSource(canvas,{codec:'vp9',bitrate:is8K ? 56_000_000 : 18_000_000,latencyMode:'quality',keyFrameInterval:2});
       output.addVideoTrack(source,{frameRate:EXPORT_RATE});
       await output.start();
       const timings=selection.film ? FILM_STEP_MS : stageNames.map(()=>STEP_MS);
@@ -735,7 +738,7 @@ export function mountStories({engine,current,onOpen}) {
         if (!state.renderedLive) throw new Error('Live model lost');
         await source.add(time,1/EXPORT_RATE);
         if (i%12===0) {
-          status.textContent=`Rendering 8K at 24 frames per second · ${Math.round(i/frames*100)}%`;
+          status.textContent=`Rendering ${format} at ${EXPORT_RATE} frames per second · ${Math.round(i/frames*100)}%`;
           await new Promise(resolve=>setTimeout(resolve,0));
         }
       }
@@ -746,11 +749,13 @@ export function mountStories({engine,current,onOpen}) {
       if (!await clipHasDimensions(blob,width,height)) throw new Error('Unexpected dimensions');
       if (state===selection) {
         saveBlob(blob,clipName(selection,width,height));
-        status.textContent='8K clip saved at 24 frames per second.';
+        status.textContent=is8K ? `8K clip saved at ${EXPORT_RATE} frames per second.` : '4K clip saved.';
       }
     } catch {
       if (output && output.state!=='finalized' && output.state!=='canceled') await output.cancel().catch(()=>{});
-      if (state===selection) status.textContent='This browser could not encode 8K video. Try a 4K recording or save an 8K still.';
+      if (state===selection) status.textContent=is8K
+        ? 'This browser could not encode 8K video. Try a 4K recording or save an 8K still.'
+        : 'This browser could not encode the recording. The 8K still is available.';
     } finally {
       exporting=null;
       if (state===selection) {
@@ -758,6 +763,7 @@ export function mountStories({engine,current,onOpen}) {
         locked(false);
       }
     }
-  };
-  record4k.onclick=recordClip;
+  }
+  record.onclick=()=>exportClip(EXPORT_SCALE);
+  record4k.onclick=()=>canEncode ? exportClip(1) : recordClip();
 }
