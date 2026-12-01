@@ -1,22 +1,22 @@
 export const filmCases = {
   etch: {
     hook: 'The pressure looked steady. The gas was drifting.',
-    result: '15% faster simulated containment',
-    outcome: 'Résumé summary. The linked repository replay uses a specific wafer count and cost assumption.',
+    result: '15.1% shorter modeled end-to-end containment',
+    outcome: 'The modeled cycle fell from 178.0 to 151.2 hours, including downstream queues.',
     action: 'Compare alarms on the same affected wafers and hold the chamber before the fault spreads.',
     evidence: [
       [2, 'I built a Fault Detection and Classification pipeline for 180,000+ simulated wafer and sensor records across etch and deposition. Lining up the measurements with machine signals let me trace an unusual reading to its tool and time.'],
-      [3, 'I automated Statistical Process Control rules on charts of batch averages and within-batch ranges, alongside detectors for unusual patterns. The résumé reports 15% faster simulated containment and about 460,000 United States dollars in modeled scrap reduction. The linked repository replay protects 192 of 200 exposed wafers and estimates 441,600 United States dollars in net avoidance at its assumed cost per wafer.'],
+      [3, 'I automated Statistical Process Control rules on charts of batch averages and within-batch ranges, alongside detectors for unusual patterns. The model put 460,000 United States dollars of gross scrap at risk. The replay protects 192 of 200 wafers, or 441,600 United States dollars of modeled scrap avoided.'],
     ],
   },
   deposition: {
     hook: 'One wafer can have a thick center and a thin edge.',
-    result: '99.3% modeled first-pass yield',
-    outcome: 'Résumé estimate. The separate repository replay reports 99.64% under its own modeled conditions.',
+    result: '99.64% modeled first-pass yield',
+    outcome: 'The published simulation increased the share passing all four checks from 93.66% to 99.64%.',
     action: 'Vary power and pressure and watch the exaggerated coating profile flatten as the recipe changes.',
     evidence: [
       [2, 'I varied settings together in 32 combinations using a full-factorial design of experiments, then compared their effects with analysis of variance in JMP statistical software and R. Radio-frequency power supplies energy to the plasma, and chamber pressure measures how hard gas pushes on surfaces. These were the leading effects on coating evenness.'],
-      [3, 'I ranked possible failures by seriousness, likelihood, and ease of detection. I used a linear optimization model in Excel Solver to choose recipe settings. The résumé reports 18% less process variance, a measure of how widely results scatter, and 99.3% first-pass yield, the share passing every check on the first try. The linked repository compares two simulated sets of 20,000 wafers under the same disturbances.'],
+      [3, 'I ranked possible failures by seriousness, likelihood, and ease of detection. The published optimization compares two recipes with 20,000 simulated wafers each under the same disturbances. Squared wafer-to-wafer spread in unevenness fell 16.0%. First-pass yield, the share meeting all four requirements, reached 99.64%.'],
     ],
   },
   generac: {

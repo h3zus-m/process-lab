@@ -5,7 +5,8 @@ import {buildBridgeSvg} from './station-panels.js';
 
 const WIDTH = 3840;
 const HEIGHT = 2160;
-const RENDER_SCALE = 2;
+const PREVIEW_SCALE = .5;
+const EXPORT_SCALE = 2;
 const STEP_COUNT = stageNames.length;
 const PREVIEW_RATE = 12;
 const EXPORT_RATE = 24;
@@ -101,8 +102,14 @@ function drawControlSequence(ctx, items) {
 const loadImage = src => new Promise(resolve => {
   if (!src) { resolve(null); return; }
   const image = new Image();
-  image.onload = () => resolve(image);
-  image.onerror = () => resolve(null);
+  const finish = result => {
+    clearTimeout(deadline);
+    image.onload = image.onerror = null;
+    resolve(result);
+  };
+  const deadline = setTimeout(() => finish(null), 5000);
+  image.onload = () => finish(image);
+  image.onerror = () => finish(null);
   image.src = src;
 });
 
@@ -112,9 +119,9 @@ function measureRecipe(amount) {
   return {recipe,responses:predictRecipe(recipe)};
 }
 
-function compose(ctx, story, index, progress, model, still, plot, station) {
+function compose(ctx, story, index, progress, model, still, plot, station, scale) {
   const shot=story.frames[index];
-  ctx.setTransform(RENDER_SCALE,0,0,RENDER_SCALE,0,0);
+  ctx.setTransform(scale,0,0,scale,0,0);
   fill(ctx,'#f8f6fb',0,0,WIDTH,HEIGHT);
   fill(ctx,'#552bb8',96,89,154,9);
   type(ctx,story.context,96,168,45,'#5b516b',650);
@@ -184,7 +191,7 @@ function phaseModel(state, phase, progress, cacheKey) {
   const shot = state.station === 'deposition'
     ? {...phase, coating:measureRecipe(cacheKey === null ? progress : phase.value)}
     : phase;
-  const model = state.live.paintStory(shot,progress,PHASE.w*RENDER_SCALE,PHASE.h*RENDER_SCALE);
+  const model = state.live.paintStory(shot,progress,PHASE.w*state.scale,PHASE.h*state.scale);
   if (!model || cacheKey === null) return model;
   const canvas=document.createElement('canvas');
   canvas.width=model.canvas.width;
@@ -242,7 +249,7 @@ function drawPhase(ctx, state, phase, index, progress) {
 }
 
 function composeComparison(ctx,state,progress) {
-  ctx.setTransform(RENDER_SCALE,0,0,RENDER_SCALE,0,0);
+  ctx.setTransform(state.scale,0,0,state.scale,0,0);
   fill(ctx,'#f8f6fb',0,0,WIDTH,HEIGHT);
   fill(ctx,'#552bb8',96,78,154,9);
   type(ctx,state.story.context,96,152,45,'#5b516b',650);
@@ -275,7 +282,7 @@ export function addProjectFigures(station, host) {
       <figure><a href="${figure.src}" target="_blank" rel="noopener" aria-label="Open full-size figure: ${figure.title}"><img loading="lazy" src="${figure.src}" alt="${figure.title}"></a>
       <figcaption>${figure.explanation} <a href="${figure.source}" target="_blank" rel="noopener">Original GitHub figure</a></figcaption></figure></details>`
   ).join('')}`;
-  host.prepend(library);
+  host.append(library);
 }
 
 function saveBlob(blob,name) {
@@ -311,6 +318,8 @@ function clipHasDimensions(blob,width,height) {
 export function mountStories({engine,current,onOpen}) {
   const find = id => document.getElementById(id);
   const dialog=find('story-dialog'), canvas=find('story-canvas'), ctx=canvas.getContext('2d',{alpha:false});
+  canvas.hidden=!ctx;
+  dialog.classList.toggle('text-only',!ctx);
   const play=find('story-play'), save=find('story-save'), status=find('story-status');
   const record=find('story-record'), record4k=find('story-record-4k');
   const compare=find('story-compare'), scrub=find('story-scrub'), progressControl=find('story-progress');
@@ -329,7 +338,9 @@ export function mountStories({engine,current,onOpen}) {
     `<button type="button" data-story-index="${i}" aria-pressed="false">${name}</button>`).join('');
 
   function paint(progress=1) {
-    const {story,station,index,live,still,plots}=state;
+    state.frameProgress=progress;
+    if (!ctx) return;
+    const {story,station,index,live,still,plots,scale}=state;
     const shot=story.frames[index];
     const motion=prefersStill.matches ? 1 : progress;
     const pose={...shot};
@@ -340,7 +351,7 @@ export function mountStories({engine,current,onOpen}) {
       if (pose.film==='wide') pose.spread=index===3 ? .12 : .04;
     }
     const size=state.film ? filmScene : MODEL;
-    const model=live?.paintStory(pose,motion,size.w*RENDER_SCALE,size.h*RENDER_SCALE);
+    const model=live?.paintStory(pose,motion,size.w*scale,size.h*scale);
     state.renderedLive=Boolean(model);
     if (state.film) {
       let actionCue;
@@ -352,9 +363,9 @@ export function mountStories({engine,current,onOpen}) {
           actionCue=steps[Math.min(steps.length-1,Math.floor(motion*steps.length))];
         }
       }
-      paintFilm(ctx,{story,index,progress,model,still,actionCue},RENDER_SCALE);
+      paintFilm(ctx,{story,index,progress,model,still,actionCue},scale);
     }
-    else compose(ctx,story,index,progress,model,still,plots[shot.chart],station);
+    else compose(ctx,story,index,progress,model,still,plots[shot.chart],station,scale);
     if (recording?.resize) recording.resize();
   }
 
@@ -362,17 +373,35 @@ export function mountStories({engine,current,onOpen}) {
     state.film=portrait;
     dialog.classList.toggle('portrait',portrait);
     filmButton.setAttribute('aria-pressed',String(portrait));
-    const w=(portrait?FILM_WIDTH:WIDTH)*RENDER_SCALE, h=(portrait?FILM_HEIGHT:HEIGHT)*RENDER_SCALE;
+    const w=(portrait?FILM_WIDTH:WIDTH)*state.scale, h=(portrait?FILM_HEIGHT:HEIGHT)*state.scale;
     if (canvas.width!==w || canvas.height!==h) {
       canvas.width=w;
       canvas.height=h;
     }
   }
 
+  function clearPhaseViews(selection) {
+    for (const view of selection.phaseViews) {
+      if (view) view.canvas.width=view.canvas.height=0;
+    }
+    selection.phaseViews=[];
+  }
+
+  function renderAt(scale) {
+    if (state.scale===scale) return;
+    clearPhaseViews(state);
+    state.scale=scale;
+    setFormat(state.film);
+    if (state.compare) paintComparison(state.progress);
+    else paint(state.frameProgress);
+  }
+
   function updateAvailability() {
-    status.textContent=state.renderedLive
-      ? `Live 8K rendering · ${canvas.width.toLocaleString()} × ${canvas.height.toLocaleString()} pixels`
-      : 'Studio still and written explanation · Live motion requires browser graphics.';
+    status.textContent=!ctx ? 'Follow the written explanation and evidence links.'
+      : state.renderedLive
+      ? 'Live model preview. Full-resolution exports are available below.'
+      : state.still ? 'Studio still and written explanation. Live motion requires browser graphics.'
+        : 'The studio image is unavailable. Follow the written explanation and evidence links.';
     locked(false);
   }
 
@@ -406,7 +435,7 @@ export function mountStories({engine,current,onOpen}) {
     state.progress=progress;
     scrub.value=Math.round(progress*100);
     scrub.setAttribute('aria-valuetext',scrub.value+'% of the illustrated action');
-    state.renderedLive=composeComparison(ctx,state,progress);
+    state.renderedLive=Boolean(ctx && composeComparison(ctx,state,progress));
     if (recording?.resize) recording.resize();
   }
 
@@ -445,7 +474,7 @@ export function mountStories({engine,current,onOpen}) {
     compare.disabled=value;
     filmButton.disabled=value;
     scrub.disabled=value;
-    save.disabled=value;
+    save.disabled=value || !ctx;
     record.disabled=value || !state?.renderedLive;
     record4k.disabled=record.disabled;
     for (const button of buttons.children) button.disabled=value;
@@ -506,14 +535,13 @@ export function mountStories({engine,current,onOpen}) {
   }
 
   async function openStory(comparisonFirst = false) {
-    if (!ctx) return;
     onOpen();
     const selection=current();
     const story=caseStory(selection.station,selection.role);
-    const showing={...selection,story,index:0,live:null,still:null,plots:[],phaseViews:[]};
+    const showing={...selection,story,index:0,live:null,still:null,plots:[],phaseViews:[],scale:PREVIEW_SCALE};
     state=showing;
     const live=engine();
-    if (live?.beginStory()) showing.live=live;
+    if (ctx && live?.beginStory()) showing.live=live;
     find('story-title').textContent=story.title;
     evidence.open=false;
     evidence.querySelector('ol').innerHTML=story.film.evidence.map(([index,detail])=>
@@ -523,9 +551,10 @@ export function mountStories({engine,current,onOpen}) {
     dialog.showModal();
     setFormat(true);
     go(0);
-    const prepared=await Promise.all([loadImage(selection.still()),...(story.figures ?? []).map(fig=>loadImage(fig.src))]);
+    const prepared=ctx ? await Promise.all([loadImage(selection.still()),...(story.figures ?? []).map(fig=>loadImage(fig.src))]) : [];
     if (state!==showing) return;
     [showing.still,...showing.plots]=prepared;
+    if (ctx && !showing.live && live?.beginStory()) showing.live=live;
     if (comparisonFirst) {
       comparisonView(0.5);
     } else {
@@ -542,12 +571,7 @@ export function mountStories({engine,current,onOpen}) {
     endRecording(false);
     exporting?.abort();
     state?.live?.endStory();
-    for (const view of state?.phaseViews ?? []) {
-      if (view) {
-        view.canvas.width=0;
-        view.canvas.height=0;
-      }
-    }
+    if (state) clearPhaseViews(state);
     state=null;
   });
   buttons.addEventListener('click',event => {
@@ -594,10 +618,29 @@ export function mountStories({engine,current,onOpen}) {
   };
   save.onclick=() => {
     if (!state) return;
-    const name=state.station==='bridge' ? state.role : state.station;
-    const stage=state.compare ? 'before-in-progress-after' : stageNames[state.index].toLowerCase().replaceAll(' ','-');
-    const filename=`${name}-${stage}-${canvas.width}x${canvas.height}.png`;
-    canvas.toBlob(blob=>{if(blob)saveBlob(blob,filename);});
+    stopPlayback();
+    const selection=state;
+    const name=selection.station==='bridge' ? selection.role : selection.station;
+    const stage=selection.compare ? 'before-in-progress-after' : stageNames[selection.index].toLowerCase().replaceAll(' ','-');
+    locked(true);
+    status.textContent='Preparing the full-resolution frame…';
+    function finish(blob) {
+      if (blob) saveBlob(blob,filename);
+      if (state===selection) {
+        locked(false);
+        status.textContent=blob ? '8K frame saved.' : 'This browser could not save the full-size frame.';
+      }
+    }
+    let filename;
+    try {
+      renderAt(EXPORT_SCALE);
+      filename=`${name}-${stage}-${canvas.width}x${canvas.height}.png`;
+      canvas.toBlob(finish);
+    } catch {
+      finish(null);
+    } finally {
+      renderAt(PREVIEW_SCALE);
+    }
   };
   function clipName(selection,width,height) {
     const name=selection.station==='bridge' ? selection.role : selection.station;
@@ -607,16 +650,18 @@ export function mountStories({engine,current,onOpen}) {
   function recordClip() {
     if (!state?.renderedLive || !type4k || recording || exporting) return;
     const target=document.createElement('canvas');
-    target.width=canvas.width/RENDER_SCALE;
-    target.height=canvas.height/RENDER_SCALE;
-    const stream=target.captureStream(PREVIEW_RATE);
+    target.width=state.film ? FILM_WIDTH : WIDTH;
+    target.height=state.film ? FILM_HEIGHT : HEIGHT;
     const chunks=[];
-    let recorder;
+    let recorder, stream;
     try {
+      renderAt(1);
+      stream=target.captureStream(PREVIEW_RATE);
       recorder=new MediaRecorder(stream,{mimeType:type4k,videoBitsPerSecond:18_000_000});
       recorder.start();
     } catch {
-      stream.getTracks().forEach(track=>track.stop());
+      stream?.getTracks().forEach(track=>track.stop());
+      renderAt(PREVIEW_SCALE);
       status.textContent='This browser could not start the recording. The 8K still is still available.';
       return;
     }
@@ -636,6 +681,7 @@ export function mountStories({engine,current,onOpen}) {
       if (saved) saveBlob(blob,filename);
       recording=null;
       if (state===selection) {
+        renderAt(PREVIEW_SCALE);
         locked(false);
         status.textContent=saved ? '4K clip saved.'
           : (session.failed || blob) ? 'This browser could not encode the recording. The 8K still is available.' : 'No clip was saved.';
@@ -648,7 +694,7 @@ export function mountStories({engine,current,onOpen}) {
   record.onclick=async()=>{
     if (!state?.renderedLive || recording || exporting) return;
     stopPlayback();
-    const selection=state, {width,height}=canvas;
+    const selection=state;
     const signalController=new AbortController();
     exporting=signalController;
     locked(true);
@@ -657,6 +703,8 @@ export function mountStories({engine,current,onOpen}) {
     try {
       const {Output, BufferTarget, WebMOutputFormat, CanvasSource}=await import('./vendor/mediabunny.min.mjs');
       signalController.signal.throwIfAborted();
+      renderAt(EXPORT_SCALE);
+      const {width,height}=canvas;
       output=new Output({format:new WebMOutputFormat(),target:new BufferTarget()});
       const source=new CanvasSource(canvas,{codec:'vp9',bitrate:56_000_000,latencyMode:'quality',keyFrameInterval:2});
       output.addVideoTrack(source,{frameRate:EXPORT_RATE});
@@ -693,7 +741,10 @@ export function mountStories({engine,current,onOpen}) {
       if (state===selection) status.textContent='This browser could not encode 8K video. Try a 4K recording or save an 8K still.';
     } finally {
       exporting=null;
-      if (state===selection) locked(false);
+      if (state===selection) {
+        renderAt(PREVIEW_SCALE);
+        locked(false);
+      }
     }
   };
   record4k.onclick=recordClip;

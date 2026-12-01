@@ -62,9 +62,10 @@
             <div class="stage" id="stage">
               <div id="scene"></div>
               <img id="still" alt="" hidden>
+              <p id="still-note" hidden>The assembly image is unavailable. Use the component descriptions and station data below.</p>
               <div class="view-status"><i></i><span id="view-status" role="status">Loading assembly</span></div>
               <div class="view-choices" role="group" aria-label="Camera angle">
-                <button data-view="iso" aria-pressed="true" aria-label="Isometric view" title="Isometric view">Iso</button>
+                <button data-view="iso" aria-pressed="true" aria-label="Iso, isometric view" title="Isometric view">Iso</button>
                 <button data-view="front" aria-pressed="false">Front</button>
                 <button data-view="top" aria-pressed="false">Top</button>
               </div>
@@ -119,7 +120,7 @@
           <input id="story-scrub" type="range" min="0" max="100" value="50">
         </label>
       </div>
-      <canvas id="story-canvas" width="7680" height="4320" aria-hidden="true"></canvas>
+      <canvas id="story-canvas" width="1920" height="1080" aria-hidden="true"></canvas>
       <div class="story-details">
         <div id="story-transcript" aria-live="polite"></div>
         <details id="story-evidence"><summary>How this maps to my résumé</summary><ol></ol></details>
@@ -138,7 +139,7 @@
   <dialog id="tour-dialog" aria-labelledby="tour-title">
     <div class="dialog-head"><h2 id="tour-title">Guided tour</h2><button class="dialog-close" aria-label="Close tour controls">&times;</button></div>
     <div class="tour-body"><span class="side-label" id="tour-step">90-second walkthrough</span><h3 id="tour-heading">Explore the three stations</h3><p id="tour-description">Follow one drift alarm, compare two film recipes, and inspect a real-world fixture. Start the timed tour or step through at your own pace.</p>
-      <div class="tour-progress"><progress id="tour-time" value="0" max="90"></progress><output id="tour-clock">0 / 90 seconds</output></div>
+      <div class="tour-progress"><progress id="tour-time" value="0" max="90" aria-label="Guided tour progress"></progress><output id="tour-clock">0 / 90 seconds</output></div>
       <div class="tour-actions"><button id="tour-toggle" class="primary">Start tour</button><button id="tour-next">Next step</button><button id="tour-reset">Reset</button></div>
       <label class="voice"><input type="checkbox" id="voice"> Read steps aloud</label>
     </div>

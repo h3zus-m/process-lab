@@ -8,6 +8,7 @@ const $ = id => document.getElementById(id);
 const setPressed = (element,state) => element.setAttribute('aria-pressed',String(state));
 const icon = name => `<svg class="icon" aria-hidden="true"><use href="#i-${name}"/></svg>`;
 let id = 'etch', panel, engine, usingStill = false, pins = true;
+let stillStatus = 'Studio still';
 let bridgeRole = 'generac', activeCapture = false, bridgePart = null;
 let tourIndex = -1, elapsed = 0, timer = 0, startedAt = 0;
 const voice = $('voice');
@@ -16,6 +17,9 @@ voice.disabled = !speechAvailable;
 
 function refreshStill() {
   const state = Number($('explode').value)>=50 ? 'exploded' : 'closed';
+  $('view-status').textContent = stillStatus;
+  $('still-note').hidden = true;
+  $('still').hidden = false;
   if (id === 'bridge') {
     $('still').src = $('bridge-studio').href || './artifacts-qa/bridge-generac-studio.jpg';
     $('still').alt = $('assembly-title').textContent+' in the prepared studio view';
@@ -26,9 +30,11 @@ function refreshStill() {
 }
 function displayMode(message, error) {
   usingStill = Boolean(error);
+  if (usingStill) stillStatus = message;
   $('view-status').textContent = message;
   $('viewer-card').classList.toggle('uses-still',usingStill);
   $('still').hidden = !usingStill;
+  $('still-note').hidden = true;
   $('scene').hidden = usingStill;
   document.querySelector('.orbit-tip').hidden = usingStill;
   $('pins').disabled = usingStill;
@@ -37,6 +43,12 @@ function displayMode(message, error) {
   document.querySelectorAll('[data-view]').forEach(b => {b.disabled=usingStill;});
   if (usingStill) refreshStill();
 }
+$('still').addEventListener('error', () => {
+  if (!usingStill) return;
+  $('still').hidden = true;
+  $('still-note').hidden = false;
+  $('view-status').textContent = 'Assembly image unavailable';
+});
 function inspect(partId) {
   const item = stations[id].parts.find(([key]) => key===partId);
   if (!item) return;
@@ -66,7 +78,12 @@ for (const [key,station] of Object.entries(stations)) {
   button.innerHTML = icon(station.icon)+'<span>'+station.nav+'</span>';
   button.addEventListener('click',() => {
     pauseTour();
-    if (id!==key) openStation(key,true);
+    if (id!==key) {
+      history.pushState(null,'','#'+key);
+      openStation(key);
+      window.scrollTo(0,0);
+      $('station-title').focus({preventScroll:true});
+    }
   });
   $('stations').append(button);
 }
@@ -204,7 +221,7 @@ function enlarge(active) {
 }
 $('expand').onclick = () => enlarge(!$('viewer-card').classList.contains('enlarged'));
 document.addEventListener('keydown',event => {
-  if (event.key==='Escape' && $('viewer-card').classList.contains('enlarged')) {
+  if (event.key==='Escape' && !event.defaultPrevented && $('viewer-card').classList.contains('enlarged')) {
     enlarge(false);
     $('expand').focus();
   }

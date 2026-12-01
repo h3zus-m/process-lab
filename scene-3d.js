@@ -108,7 +108,8 @@ export function createScene(container, onPick, status) {
   const ray = new THREE.Raycaster();
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
   let stationId, model, visibleRoot, activePart, activeSubpart = null, role = 'generac', revision = 0;
-  let zoom = 1, spread = 0, targetSpread = 0, recipe, responses, excursion = false, excursionParts = ['Cl2_MFC_Valve','Pendulum_Throttle_Valve'];
+  const driftParts = ['Cl2_MFC_Valve','Pendulum_Throttle_Valve'];
+  let zoom = 1, spread = 0, targetSpread = 0, recipe, responses, excursion = false, excursionParts = driftParts;
   let closeUp = false;
   let graphicsLost = false;
   let storyState = null;
@@ -309,7 +310,7 @@ export function createScene(container, onPick, status) {
   function beginStory() {
     if (!visibleRoot || graphicsLost || storyState) return false;
     storyState = {station:stationId, direction:direction.clone(), spread, targetSpread, zoom, closeUp,
-      activePart, activeSubpart, excursion, recipe, responses};
+      activePart, activeSubpart, excursion, excursionParts, recipe, responses};
     cancelAnimationFrame(frame);
     frame = 0;
     return true;
@@ -328,7 +329,7 @@ export function createScene(container, onPick, status) {
     storyState = null;
     if (saved.station !== stationId) { request(); return; }
     direction.copy(saved.direction);
-    ({spread, targetSpread, zoom, closeUp, activePart, activeSubpart, excursion, recipe, responses} = saved);
+    ({spread, targetSpread, zoom, closeUp, activePart, activeSubpart, excursion, excursionParts, recipe, responses} = saved);
     paintMaterials();
     updateFilm();
     request();
@@ -349,7 +350,10 @@ export function createScene(container, onPick, status) {
       activePart = shot.film === 'wide' ? null : shot.part;
       activeSubpart = shot.part;
     }
-    if (stationId === 'etch') excursion = shot.value > 0;
+    if (stationId === 'etch') {
+      excursion = shot.value > 0;
+      excursionParts = driftParts;
+    }
     if (stationId === 'deposition' && shot.coating) {
       ({recipe, responses} = shot.coating);
       updateFilm();
@@ -449,10 +453,13 @@ export function createScene(container, onPick, status) {
     direction.copy(vector(views.iso).normalize());
     canvas.dataset.loaded = '';
     status('Loading assembly');
+    const deadline = setTimeout(() => {
+      if (ticket===revision && !graphicsLost) status('Studio still while model loads',true);
+    }, 7000);
     try {
       if (!cache.has(id)) cache.set(id,loader.loadAsync('./media/'+stations[id].asset+'.glb').then(g=>collectModel(g.scene)));
       const loaded = await cache.get(id);
-      if (ticket!==revision) return;
+      if (ticket!==revision || graphicsLost) return;
       model = loaded;
       visibleRoot = model.obj;
       scene.add(model.obj);
@@ -466,6 +473,8 @@ export function createScene(container, onPick, status) {
     } catch(error) {
       cache.delete(id);
       if (ticket===revision) status('Studio still',error);
+    } finally {
+      clearTimeout(deadline);
     }
   }
   function rotate(dx,dy) {
@@ -528,7 +537,7 @@ export function createScene(container, onPick, status) {
     },
     setCloseUp(value){closeUp=value;zoom=1;request();},
     setRecipe(next,values){recipe=next;responses=values;updateFilm();request();},
-    setExcursion(active, parts){excursion=active;excursionParts=parts?.length?parts:['Cl2_MFC_Valve','Pendulum_Throttle_Valve'];paintMaterials();request();},
+    setExcursion(active, parts){excursion=active;excursionParts=parts?.length?parts:driftParts;paintMaterials();request();},
     setPins(show){labels=show;request();},
     setView(view){direction.copy(vector(views[view]).normalize());zoom=1;request();},
     setExplosion(fraction){targetSpread=clamp(fraction,0,1);request();},

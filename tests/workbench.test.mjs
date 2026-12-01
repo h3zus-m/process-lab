@@ -39,6 +39,15 @@ test('OLS recipe predictor evaluates Golden Recipe inside all four specs', () =>
   }
 });
 
+test('The film and risk controls agree with the published recipe', () => {
+  const [uniformity, stress, optics, particles] = fmeaRisks;
+  assert.match(uniformity.control, /830 watts.*3\.02 Torr.*361\.3 thousandths/);
+  assert.match(stress.control, /-109\.3 megapascals/);
+  assert.match(optics.control, /0\.180.*1\.4618/);
+  assert.match(particles.control, /3\.58 to 3\.02 Torr/);
+  assert.equal(caseStory('deposition').film.result, '99.64% modeled first-pass yield');
+});
+
 test('Cross-industry bridge contains all 5 work stories, ownership, 4 stakeholder lenses, CAD metadata, trade-offs and glossary', () => {
   assert.deepEqual(roles.map(role => role.id), ['generac', 'usc', 'vindeep', 'larsen', 'banco']);
   const warehouseRows = roles.find(role => role.id === 'usc').chart.bars;

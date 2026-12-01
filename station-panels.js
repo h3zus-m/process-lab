@@ -1,7 +1,7 @@
 import {
   alarmDelays, baselineRecipe, educationAndSkills, evidenceLinks, excursions, fmeaRisks,
   goldenRecipe, inSpec, knobs, leadIn, lowerFlowLimit, predictRecipe, responses, roles,
-  thresholds, trace, upperFlowLimit,
+  thresholds, trace, upperFlowLimit, weightedLimit,
 } from "./models.js";
 
 const action = (root, id) => root.querySelector(`[data-action="${id}"]`);
@@ -30,6 +30,7 @@ function lineChart(svg, exposed) {
   svg.innerHTML = `<title>Gas flow by wafer, with its weighted average and upper control limit. Latest flow ${last.flow.toFixed(2)} standard cubic centimeters per minute.</title>
     ${ticks}<line class="ep-onset" x1="${xZero}" x2="${xZero}" y1="15" y2="103"/>
     <line class="ep-limit" x1="37" x2="300" y1="${y(upperFlowLimit)}" y2="${y(upperFlowLimit)}"/>
+    <line class="ep-avg-limit" x1="37" x2="300" y1="${y(weightedLimit)}" y2="${y(weightedLimit)}"/>
     ${path("flow", "ep-flow")}${path("weighted", "ep-weighted")}
     <circle cx="${x(last.offset)}" cy="${y(last.flow)}" r="3" class="ep-last"/>
     ${startLabel}<text x="${xZero}" y="118" text-anchor="${xZero - 37 < 26 ? "start" : "middle"}">0</text>
@@ -133,7 +134,7 @@ function mountEtch(root, hooks) {
       <div class="ep-instrument">
         <div class="ep-row"><h4>Chlorine flow replay (EXC-003)</h4><span class="ep-state" data-state>Baseline</span></div>
         <div class="ep-reading"><strong data-flow></strong><span>standard cubic centimeters<br>per minute</span></div>
-        <div class="ep-legend"><span class="ep-raw-key">Wafer mean</span><span class="ep-avg-key">Weighted mean</span><span class="ep-limit-key">Upper limit</span></div>
+        <div class="ep-legend"><span class="ep-raw-key">Wafer mean</span><span class="ep-avg-key">Weighted mean</span><span class="ep-limit-key">Single-wafer upper limit</span><span class="ep-avg-limit-key">Weighted upper limit</span></div>
         <svg viewBox="0 0 310 125" class="ep-chart" role="img" aria-label="Chlorine flow per wafer"></svg>
         <div class="ep-axis">Wafers since drift began</div>
       </div>
@@ -143,12 +144,13 @@ function mountEtch(root, hooks) {
       <label class="ep-scrub">Replay position <output data-count></output><input type="range" data-step min="0" max="200" value="0" step="1"></label>
       <div class="ep-row ep-caption"><span data-current-wafer></span><span>Simulated chamber B / etcher 02</span></div>
       <section class="ep-block"><h4>First alarm after drift starts</h4>
+      <p class="ep-caption">The first affected wafer is wafer 1 in this list and offset 0 on the chart.</p>
       <ul class="ep-events">${[
         ["Cumulative sum (CUSUM)", alarmDelays.sumAlarm], ["Exponentially weighted moving average (EWMA)", alarmDelays.weightedAlarm],
         ["Single-wafer Shewhart", alarmDelays.singleAlarm], ["Principal component analysis (PCA)", 15],
-      ].map(([name, delay]) => `<li data-delay="${delay}"><span class="ep-dot"></span><span>${name}</span><strong>${delay} wafers</strong><span class="ep-check">Waiting</span></li>`).join("")}</ul></section>
-      <div class="ep-hold" data-hold hidden><h4>Modeled chamber interlock (OCAP)</h4><p>I used a weighted-average (EWMA) or multivariate (PCA) alarm to hold this chamber at wafer 8 via an out-of-control action plan (OCAP). The replay continues along the original uncontained trace so you can compare the later detectors.</p><dl class="ep-facts">
-      ${small("Wafers protected", "192 / 200")}${small("Net scrap avoided", "$441,600")}${small("Detection time", "18.5 to 0.7 hours")}</dl></div>
+      ].map(([name, delay]) => `<li data-delay="${delay}"><span class="ep-dot"></span><span>${name}</span><strong>Wafer ${delay + 1}</strong><span class="ep-check">Waiting</span></li>`).join("")}</ul></section>
+      <div class="ep-hold" data-hold hidden><h4>Modeled chamber hold</h4><p>I used an out-of-control action plan (OCAP), a procedure for responding to an alarm. The rule held the chamber at wafer 8 when either the exponentially weighted moving average (EWMA) or principal component analysis (PCA) alarm fired. The replay follows the original trace so you can compare the later alarms.</p><dl class="ep-facts">
+      ${small("Wafers protected", "192 / 200")}${small("Modeled scrap avoided", "$441,600")}${small("Modeled dispatch detection", "18.5 to 0.7 hours")}</dl></div>
       <section class="ep-block ep-exc-card"><div class="ep-row"><h4>Four simulated faults and their sensor signals</h4><span class="ep-state">180,000 readings</span></div>
         <p class="ep-caption">Inspect each affected part on the teaching model. Structured Query Language (SQL) groups readings from the main recipe step (STEP_2) into one row per wafer. A sigma here is one typical spread of a healthy signal. The chlorine replay uses case 003.</p>
         <div class="ep-tabs ep-exc-tabs" role="group" aria-label="Select simulated excursion">${excursions.map(e => `<button type="button" data-exc="${e.id}" aria-pressed="${e.id === activeExc}">${e.id}</button>`).join("")}</div>
@@ -373,11 +375,11 @@ function mountBridge(root, hooks) {
           <p class="ep-role-subline"><strong>${role.roleTitle}</strong> &middot; ${role.name} &middot; ${role.location} &middot; ${role.period}</p>
           <p class="ep-thesis">${role.thesis}</p>
           <dl class="ep-kpi-strip">${(role.kpis || []).map(([val, lbl, sub]) =>
-            `<div class="ep-kpi-cell"><dt>${lbl}</dt><dd>${val}</dd><small>${sub}</small></div>`
+            `<div class="ep-kpi-cell"><dt>${lbl}</dt><dd>${val}<small>${sub}</small></dd></div>`
           ).join("")}</dl>
           <div class="ep-dossier-actions">
-            <button type="button" class="ep-button ep-primary" data-trigger="story-open">Play 5-stage sequence</button>
-            <button type="button" class="ep-button" data-trigger="compare-open">Compare 3 phases</button>
+            <button type="button" class="ep-button ep-primary" data-trigger="story-open" aria-haspopup="dialog">Open process film</button>
+            <button type="button" class="ep-button" data-trigger="compare-open" aria-haspopup="dialog">Compare 3 phases</button>
           </div>
         </header>
 
