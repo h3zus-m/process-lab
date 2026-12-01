@@ -1,0 +1,134 @@
+import {caseStory, projectFigures, stageNames} from '../story-content.js';
+import {stations} from '../assembly-controls.js';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import test from 'node:test';
+import {fileURLToPath} from 'node:url';
+
+import {findEvidence} from '../advisor.js';
+import {alarmDelays, baselineRecipe, goldenRecipe, inSpec, predictRecipe, responses, roles} from '../models.js';
+import {runtimeFiles} from '../build.mjs';
+
+const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+
+test('EXC-003 detector delays match verified fab simulator outputs', () => {
+  assert.equal(alarmDelays.sumAlarm, 6);
+  assert.equal(alarmDelays.weightedAlarm, 7);
+  assert.equal(alarmDelays.singleAlarm, 13);
+});
+
+test('OLS recipe predictor evaluates Golden Recipe inside all four specs', () => {
+  const baseOut = predictRecipe(baselineRecipe);
+  const goldOut = predictRecipe(goldenRecipe);
+
+  assert.equal(baseOut.nu.toFixed(2), '2.81');
+  assert.ok(Math.abs(goldOut.nu - 1.294) < 0.02);
+  assert.ok(Math.abs(goldOut.rate - 485.0) < 0.5);
+  assert.ok(Math.abs(goldOut.stress - (-109.3)) < 0.5);
+  assert.ok(Math.abs(goldOut.index - 1.4618) < 0.0005);
+
+  for (const spec of responses) {
+    assert.equal(inSpec(goldOut[spec.key], spec), true, `Golden recipe failed spec: ${spec.key}`);
+  }
+});
+
+test('Cross-industry bridge contains all 5 work stories, ownership, 4 stakeholder lenses, CAD metadata, trade-offs and glossary', () => {
+  assert.deepEqual(roles.map(role => role.id), ['generac', 'usc', 'vindeep', 'larsen', 'banco']);
+  const warehouseRows = roles.find(role => role.id === 'usc').chart.bars;
+  const itemShare = warehouseRows.find(row => row.val === '18% of item types');
+  const pickShare = warehouseRows.find(row => row.val === '79% of picks');
+  assert.equal(itemShare?.pct, 18);
+  assert.equal(pickShare?.pct, 79);
+  assert.equal(itemShare.basePct, undefined);
+  assert.equal(pickShare.basePct, undefined);
+  for (const role of roles) {
+    for (const field of ['roleTitle', 'period', 'location', 'thesis', 'narration', 'situation', 'problem', 'action', 'tradeoff', 'ownership', 'partnerScope', 'provenance', 'result', 'next', 'equivalent']) {
+      assert.ok(role[field] && role[field].length >= 10, `${role.id} missing ${field}`);
+    }
+    assert.equal(role.subparts.length, 3, `${role.id} should map 3 GLB hardware subsystems`);
+    for (const [, , , meta] of role.subparts) {
+      assert.ok(meta?.spec && meta?.failure && meta?.gate, `${role.id} subpart missing CAD spec metadata`);
+    }
+    assert.equal(role.kpis.length, 3, `${role.id} should expose 3 KPI cells`);
+    assert.equal(role.steps.length, 3, `${role.id} should expose 3 method steps`);
+    assert.equal(role.glossary.length, 3, `${role.id} should define 3 Level-0 terms`);
+    for (const pillar of ['r2r', 'fdc', 'iot', 'ops']) {
+      assert.ok(role.pillars?.[pillar]?.length > 25, `${role.id} missing stakeholder lens ${pillar}`);
+    }
+  }
+});
+
+test('Every illustrated sequence shows before, action, after and follow-up and published evidence', () => {
+  assert.deepEqual(stageNames, ['Situation','Task','Action','Result','Keep it working']);
+  for (const [id, figures] of Object.entries(projectFigures)) {
+    const story = caseStory(id);
+    assert.equal(figures.length,4);
+    assert.equal(story.frames.length,5);
+    assert.equal(story.checks.length,3);
+    assert.ok(story.before && story.after);
+    assert.equal(story.film.evidence.length,2);
+    assert.ok(story.film.hook && story.film.action && story.film.result && story.film.outcome);
+    assert.deepEqual(story.comparison.phases.map(phase => phase.label), ['Before','In progress','After']);
+    assert.ok(story.comparison.phases.every(phase => phase.fixedView && phase.text));
+    const parts = stations[id].parts.map(([part]) => part);
+    for (const stage of story.frames) {
+      assert.ok(parts.includes(stage.part));
+      assert.ok(stage.text.length > 90 && figures[stage.chart]);
+    }
+    for (const figure of figures) assert.ok(runtimeFiles.includes(figure.src.slice(2)));
+  }
+  for (const role of roles) {
+    const story = caseStory('bridge',role.id);
+    assert.equal(story.frames.length,5);
+    assert.equal(story.checks.length,3);
+    assert.ok(story.before && story.after);
+    assert.equal(story.film.evidence.length,{generac:3,usc:3,vindeep:3,larsen:2,banco:1}[role.id]);
+    assert.ok(story.film.evidence.every(([stage, detail]) => story.frames[stage] && detail));
+    assert.deepEqual(story.comparison.phases.map(phase => phase.label), ['Before','In progress','After']);
+    assert.ok(story.comparison.phases.every(phase => phase.fixedView && phase.text));
+    assert.equal(story.controls.length,3);
+    assert.ok(story.controls.every(sequence => sequence.length === 3));
+    for (const stage of story.frames) {
+      assert.ok(role.subparts.some(([part]) => part === stage.part));
+      if (stage.movement) assert.ok(role.subparts.some(([part]) => part === stage.movement.part));
+      assert.ok(stage.text.length > 90);
+    }
+    assert.ok(story.chart.bars.length);
+  }
+});
+
+test('Local Evidence Advisor retrieves verified technical and role records', () => {
+  assert.equal(findEvidence('What failed on SECOM real factory data?')?.id, 'benchmark');
+  assert.equal(findEvidence('Why keep gas ratio when film is flat?')?.id, 'interaction');
+  assert.equal(findEvidence('Generac revision mismatch')?.id, 'generac');
+  assert.equal(findEvidence('Banco guide pins')?.id, 'banco');
+  assert.equal(findEvidence(''), null);
+  assert.equal(findEvidence('unrelated banana'), null);
+});
+
+test('Blender assets and studio renders match the distribution bundle', () => {
+  for (const rel of runtimeFiles) {
+    const src = path.join(root, rel);
+    const dst = path.join(root, 'dist', rel);
+    assert.ok(fs.statSync(src).isFile(), `Missing source file: ${rel}`);
+    assert.ok(fs.statSync(dst).isFile(), `Missing dist file: ${rel}`);
+    assert.ok(fs.readFileSync(src).equals(fs.readFileSync(dst)), `Stale dist file: ${rel}`);
+    if (rel.endsWith('.glb') || rel.endsWith('.png')) {
+      assert.ok(fs.statSync(src).size > 50000, `Suspiciously small binary asset: ${rel}`);
+    }
+    if (rel.endsWith('-studio.jpg')) {
+      const image = fs.readFileSync(src);
+      assert.equal(image.readUInt16BE(0), 0xffd8, `Missing JPEG header: ${rel}`);
+      let offset = 2;
+      while (offset + 8 < image.length) {
+        const marker = image.readUInt16BE(offset);
+        if (marker === 0xffc0 || marker === 0xffc2) break;
+        offset += 2 + image.readUInt16BE(offset + 2);
+      }
+      assert.ok(offset + 8 < image.length, `No frame header: ${rel}`);
+      assert.equal(image.readUInt16BE(offset + 5), 2160, `Unexpected studio height: ${rel}`);
+      assert.equal(image.readUInt16BE(offset + 7), 3840, `Unexpected studio width: ${rel}`);
+    }
+  }
+});

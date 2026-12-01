@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#070b14">
+  <meta name="description" content="Harsh Nileshkumar Mistry's interactive semiconductor process control studies. Explore chamber hardware, replay wafer evidence and adjust a thin-film recipe.">
+  <title>Semiconductor Process Control Systems (PCS) Engineering Workbench - Harsh Nileshkumar Mistry</title>
+  <link rel="icon" href="./favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./styles.css">
+  <link rel="stylesheet" href="./panels.css">
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+  <svg xmlns="http://www.w3.org/2000/svg" class="symbols" aria-hidden="true">
+    <symbol id="i-brand" viewBox="0 0 40 40"><path d="M4 15 20 6l16 9-16 9z" fill="currentColor"/><path d="m4 21 16 9 16-9M4 27l16 9 16-9" fill="none" stroke="currentColor" stroke-width="3"/></symbol>
+    <symbol id="i-pulse" viewBox="0 0 24 24"><path d="M2 13h5l3-8 4 14 3-8 2 2h3"/></symbol>
+    <symbol id="i-layers" viewBox="0 0 24 24"><path d="m3 8 9-5 9 5-9 5zM3 12l9 5 9-5M3 16l9 5 9-5"/></symbol>
+    <symbol id="i-bridge" viewBox="0 0 24 24"><path d="M3 16h18M6 20V5m12 15V5M3 12c4 0 4-5 5-5 3 5 5 5 8 0 1 0 2 5 5 5M10 11v5m4-5v5"/></symbol>
+    <symbol id="i-cube" viewBox="0 0 24 24"><path d="m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5m-9 5v10"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="m8 4 12 8-12 8z"/></symbol>
+    <symbol id="i-book" viewBox="0 0 24 24"><path d="M3 4h7l2 2 2-2h7v15h-7l-2 2-2-2H3zM12 6v15"/></symbol>
+    <symbol id="i-help" viewBox="0 0 24 24"><path d="M21 15a3 3 0 0 1-3 3H9l-5 3v-3a3 3 0 0 1-2-3V6a3 3 0 0 1 3-3h13a3 3 0 0 1 3 3zM7 8h9m-9 4h6"/></symbol>
+    <symbol id="i-out" viewBox="0 0 24 24"><path d="M7 17 18 6M7 6h11v11"/></symbol>
+    <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 21s7-7 7-12a7 7 0 0 0-14 0c0 5 7 12 7 12z"/><circle cx="12" cy="9" r="2"/></symbol>
+    <symbol id="i-expand" viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></symbol>
+    <symbol id="i-orbit" viewBox="0 0 24 24"><ellipse cx="12" cy="12" rx="11" ry="5" transform="rotate(-30 12 12)"/><circle cx="12" cy="12" r="3"/></symbol>
+  </svg>
+  <a class="skip" href="#station-title">Skip to station</a>
+  <header class="topbar">
+    <div class="identity"><svg class="brand-icon"><use href="#i-brand"/></svg><span>Process Lab</span></div>
+    <span class="app-title">Semiconductor engineering workbench</span>
+    <button class="tour-trigger" id="tour-open" aria-haspopup="dialog"><svg class="icon"><use href="#i-play"/></svg> Guided tour</button>
+  </header>
+  <div class="shell">
+    <aside class="sidebar">
+      <div class="side-label">Stations</div>
+      <nav id="stations" aria-label="Engineering stations"></nav>
+      <div class="side-tools"><div class="side-label">Reference</div>
+        <button id="advisor-open" aria-haspopup="dialog"><svg class="icon"><use href="#i-help"/></svg>Evidence advisor</button>
+      </div>
+      <div class="author"><span class="monogram" aria-hidden="true">HM</span><span>Harsh Nileshkumar Mistry<small>Engineering portfolio</small></span></div>
+    </aside>
+    <main class="workspace" id="workspace">
+      <div class="intro">
+        <div class="station-kicker"><span id="station-number"></span><i></i><span id="station-study"></span></div>
+        <h1 id="station-title" tabindex="-1"></h1>
+        <p id="station-description"></p>
+        <button type="button" id="story-open" aria-haspopup="dialog">Open process film</button>
+      </div>
+      <div id="bridge-role-picker" hidden></div>
+      <div class="bench-grid">
+        <div class="hardware-column">
+          <section class="viewer-card" id="viewer-card" aria-label="Hardware viewer">
+            <div class="viewer-head"><h2><svg class="icon" aria-hidden="true"><use href="#i-cube"/></svg><span id="assembly-title">Assembly view</span></h2>
+              <div class="viewer-tools"><button class="tool-icon" id="pins" aria-label="Show component labels" title="Show component labels" aria-pressed="true"><svg class="icon"><use href="#i-pin"/></svg></button>
+              <button class="tool-icon" id="expand" aria-label="Enlarge assembly view" title="Enlarge assembly view" aria-pressed="false"><svg class="icon"><use href="#i-expand"/></svg></button></div>
+            </div>
+            <div class="stage" id="stage">
+              <div id="scene"></div>
+              <img id="still" alt="" hidden>
+              <div class="view-status"><i></i><span id="view-status" role="status">Loading assembly</span></div>
+              <div class="view-choices" role="group" aria-label="Camera angle">
+                <button data-view="iso" aria-pressed="true" aria-label="Isometric view" title="Isometric view">Iso</button>
+                <button data-view="front" aria-pressed="false">Front</button>
+                <button data-view="top" aria-pressed="false">Top</button>
+              </div>
+              <span class="orbit-tip"><svg class="icon"><use href="#i-orbit"/></svg> Drag to orbit</span>
+            </div>
+            <div class="explode-bar">
+              <label for="explode"><svg class="icon"><use href="#i-layers"/></svg> Explode assembly</label>
+              <input type="range" id="explode" min="0" max="100" step="1" value="0"><output for="explode" id="explode-value">0%</output>
+            </div>
+            <div class="component"><div class="component-head"><label class="side-label" for="part">Component inspector</label><select id="part"></select></div><p id="part-description"></p></div>
+            <div id="bridge-part-picker" hidden></div>
+            <div id="bridge-capture" class="bridge-capture" hidden>
+              <div>
+                <h3>Production stills</h3>
+                <p>The studio still has a prepared wide angle. Save your current model view for a video or a vertical reel.</p>
+              </div>
+              <div class="bridge-capture-actions">
+                <a id="bridge-studio" target="_blank" rel="noopener">Open 4K studio still</a>
+                <button id="bridge-closeup" type="button" aria-pressed="false" disabled>Frame selected part</button>
+                <label for="bridge-format">Live export format
+                  <select id="bridge-format">
+                    <option value="landscape">Landscape · 3,840 × 2,160</option>
+                    <option value="portrait">Vertical · 2,160 × 3,840</option>
+                  </select>
+                </label>
+                <button id="bridge-save" type="button" disabled>Save 4K live frame</button>
+              </div>
+              <p id="bridge-save-status" role="status"></p>
+            </div>
+          </section>
+          <section class="study-card"><div class="study-head"><h2>Study record</h2><a id="source" href="#" target="_blank" rel="noopener">Project source <svg class="icon"><use href="#i-out"/></svg></a></div>
+            <dl id="metrics" class="metrics"></dl>
+          </section>
+        </div>
+        <section id="station-panel" aria-label="Station experiments"></section>
+      </div>
+    </main>
+  </div>
+  <dialog id="story-dialog" aria-labelledby="story-title">
+    <div class="story-toolbar">
+      <h2 id="story-title"></h2>
+      <button type="button" id="story-play">Play film</button>
+      <button type="button" class="dialog-close" aria-label="Close animated case study">&times;</button>
+    </div>
+    <div class="story-layout">
+      <div class="story-controls story-navigation">
+        <button type="button" id="story-film" aria-pressed="false">Process film</button>
+        <button type="button" id="story-compare" aria-pressed="false">Compare three phases</button>
+        <div class="story-stages" role="group" aria-label="Case study stage"></div>
+        <label id="story-progress" hidden>Action progress
+          <input id="story-scrub" type="range" min="0" max="100" value="50">
+        </label>
+      </div>
+      <canvas id="story-canvas" width="7680" height="4320" aria-hidden="true"></canvas>
+      <div class="story-details">
+        <div id="story-transcript" aria-live="polite"></div>
+        <details id="story-evidence"><summary>How this maps to my résumé</summary><ol></ol></details>
+        <div class="story-controls story-exports">
+          <button type="button" id="story-save">Save 8K frame</button>
+          <button type="button" id="story-record" hidden>Export 8K clip</button>
+          <button type="button" id="story-record-4k" hidden>Record 4K clip</button>
+        </div>
+        <p id="story-status" role="status"></p>
+      </div>
+    </div>
+  </dialog>
+  <dialog id="advisor-dialog" aria-labelledby="advisor-title">
+    <div class="dialog-head"><h2 id="advisor-title">Evidence advisor</h2><button class="dialog-close" aria-label="Close evidence advisor" autofocus>&times;</button></div><div id="advisor-body"></div>
+  </dialog>
+  <dialog id="tour-dialog" aria-labelledby="tour-title">
+    <div class="dialog-head"><h2 id="tour-title">Guided tour</h2><button class="dialog-close" aria-label="Close tour controls">&times;</button></div>
+    <div class="tour-body"><span class="side-label" id="tour-step">90-second walkthrough</span><h3 id="tour-heading">Explore the three stations</h3><p id="tour-description">Follow one drift alarm, compare two film recipes, and inspect a real-world fixture. Start the timed tour or step through at your own pace.</p>
+      <div class="tour-progress"><progress id="tour-time" value="0" max="90"></progress><output id="tour-clock">0 / 90 seconds</output></div>
+      <div class="tour-actions"><button id="tour-toggle" class="primary">Start tour</button><button id="tour-next">Next step</button><button id="tour-reset">Reset</button></div>
+      <label class="voice"><input type="checkbox" id="voice"> Read steps aloud</label>
+    </div>
+  </dialog>
+  <noscript>Enable JavaScript to explore the chambers and read the project evidence.</noscript>
+</body>
+</html>

@@ -1,0 +1,11 @@
+{
+  "name": "pcs-engineering-workbench",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node server.mjs",
+    "build": "node build.mjs",
+    "check": "node --check app.js && node --check assembly-controls.js && node --check models.js && node --check station-panels.js && node --check scene-3d.js && node --check story.js && node --check story-content.js && node --check film.js && node --check film-content.js && node --check advisor.js && node --check data/chamber-evidence.js && node --check build.mjs && node --check server.mjs",
+    "test": "node --test tests/workbench.test.mjs"
+  }
+}

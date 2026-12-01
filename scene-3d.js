@@ -1,0 +1,536 @@
+import * as THREE from './vendor/three.module.min.js';
+import {GLTFLoader} from './vendor/GLTFLoader.js';
+import {stations, views, roleGroups} from './assembly-controls.js';
+
+const ns = 'http://www.w3.org/2000/svg';
+const vector = (values) => new THREE.Vector3(...values);
+const clamp = THREE.MathUtils.clamp;
+
+function studio(renderer) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+  const sky = ctx.createLinearGradient(0, 0, 0, 256);
+  sky.addColorStop(0, '#c8d2dc');
+  sky.addColorStop(.45, '#465464');
+  sky.addColorStop(.54, '#131922');
+  sky.addColorStop(1, '#26313e');
+  ctx.fillStyle = sky;
+  ctx.fillRect(0,0,512,256);
+  for (const [x,y,w,h] of [[24,26,118,64],[282,42,68,96],[414,18,68,84]]) {
+    ctx.fillStyle = '#f8fafc';
+    ctx.fillRect(x,y,w,h);
+  }
+  const source = new THREE.CanvasTexture(canvas);
+  source.mapping = THREE.EquirectangularReflectionMapping;
+  source.colorSpace = THREE.SRGBColorSpace;
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const target = pmrem.fromEquirectangular(source);
+  pmrem.dispose();
+  source.dispose();
+  return target;
+}
+
+function collectModel(obj) {
+  const groups = new Map();
+  const moves = [];
+  const meshes = [];
+  obj.traverse(node => {
+    if (node.userData.pin) groups.set(node.name, node);
+    if (node.userData.explode) moves.push({node, rest:node.position.clone(), delta:vector(node.userData.explode)});
+    if (!node.isMesh) return;
+    meshes.push(node);
+    const materials = (Array.isArray(node.material) ? node.material : [node.material]).map(original => {
+      const mat = original.clone();
+      mat.userData.restOpacity = mat.opacity;
+      mat.userData.restTransparent = mat.transparent;
+      if (mat.transparent) mat.depthWrite = false;
+      mat.userData.restDepthWrite = mat.depthWrite;
+      mat.userData.restEmission = mat.emissive?.clone();
+      mat.userData.restIntensity = mat.emissiveIntensity;
+      return mat;
+    });
+    node.material = Array.isArray(node.material) ? materials : materials[0];
+    node.userData.materialList = materials;
+    node.castShadow = materials.every(m => !m.transparent);
+    node.receiveShadow = node.castShadow;
+    node.geometry.computeBoundingBox();
+    if (materials.every(m => !m.transparent) && (node.geometry.attributes.position?.count ?? 0) < 12000) {
+      const edgeMat = new THREE.LineBasicMaterial({color:0x94a3b8, transparent:true, opacity:.13, depthWrite:false});
+      const edges = new THREE.LineSegments(new THREE.EdgesGeometry(node.geometry, 26), edgeMat);
+      edges.raycast = () => {};
+      node.add(edges);
+      node.userData.cadEdgeMat = edgeMat;
+    }
+  });
+  return {obj, groups, moves, meshes};
+}
+
+export function createScene(container, onPick, status) {
+  const renderer = new THREE.WebGLRenderer({antialias:true, alpha:true, powerPreference:'high-performance'});
+  renderer.setClearColor(0,0);
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.04;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  const canvas = renderer.domElement;
+  canvas.tabIndex = 0;
+  canvas.setAttribute('aria-label','Hardware model. Drag or use the arrow keys to rotate. Use plus and minus to zoom.');
+  container.append(canvas);
+  const lines = document.createElementNS(ns,'svg');
+  lines.setAttribute('class','leaders');
+  lines.setAttribute('aria-hidden','true');
+  container.append(lines);
+  const scene = new THREE.Scene();
+  const environment = studio(renderer);
+  scene.environment = environment.texture;
+  scene.add(new THREE.HemisphereLight(0xdbe6f5,0x334155,.95));
+  const key = new THREE.DirectionalLight(0xf8fafc,2.35);
+  key.position.set(4,8,6);
+  key.castShadow = true;
+  key.shadow.mapSize.set(1024,1024);
+  Object.assign(key.shadow.camera,{left:-9,right:9,top:9,bottom:-9,near:.1,far:35});
+  key.shadow.normalBias = .012;
+  scene.add(key);
+  const rim = new THREE.DirectionalLight(0xbfd7ff,1.75);
+  rim.position.set(-5,4,-4);
+  scene.add(rim);
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(100,100),new THREE.ShadowMaterial({opacity:.26,depthWrite:false}));
+  floor.rotation.x = -Math.PI/2;
+  floor.receiveShadow = true;
+  scene.add(floor);
+  const camera = new THREE.OrthographicCamera(-5,5,5,-5,.01,250);
+  const direction = vector(views.iso).normalize();
+  const cache = new Map();
+  const loader = new GLTFLoader();
+  const ray = new THREE.Raycaster();
+  const motion = matchMedia('(prefers-reduced-motion: reduce)');
+  let stationId, model, visibleRoot, activePart, activeSubpart = null, role = 'generac', revision = 0;
+  let zoom = 1, spread = 0, targetSpread = 0, recipe, responses, excursion = false;
+  let closeUp = false;
+  let graphicsLost = false;
+  let storyState = null;
+  let drawWidth = 0, drawHeight = 0, drawRatio = 0;
+  let labels = true, pins = [], frame = 0, previous = 0, drag;
+
+  function request() {
+    if (!graphicsLost && !storyState && !frame) frame = requestAnimationFrame(draw);
+  }
+  function ancestors(node, use) {
+    for (; node; node = node.parent) if (use(node)) return node;
+    return null;
+  }
+  function selectability(node) {
+    const parts = stations[stationId].parts;
+    return ancestors(node, n => parts.some(([id]) => id === n.name));
+  }
+  function paintMaterials() {
+    if (!model) return;
+    const isolatingBridge = stationId==='bridge' && Boolean(activeSubpart);
+    for (const mesh of model.meshes) {
+      const group = selectability(mesh);
+      const alert = excursion && stationId==='etch' && ['Cl2_MFC_Valve','Pendulum_Throttle_Valve'].includes(group?.name);
+      const inSelectedSubpart = stationId==='bridge' && Boolean(activeSubpart && ancestors(mesh, n => n.name === activeSubpart));
+      const highlight = stationId==='bridge' ? inSelectedSubpart : activePart===group?.name;
+      const ghosted = isolatingBridge && !inSelectedSubpart;
+      mesh.castShadow = !ghosted && mesh.userData.materialList.every(mat => !mat.userData.restTransparent);
+      for (const mat of mesh.userData.materialList) {
+        mat.opacity = ghosted ? 0.22 : (mat.userData.restOpacity ?? 1);
+        mat.transparent = ghosted ? true : Boolean(mat.userData.restTransparent);
+        mat.depthWrite = ghosted ? false : Boolean(mat.userData.restDepthWrite ?? !mat.transparent);
+        if (!mat.emissive) continue;
+        mat.emissive.copy(mat.userData.restEmission);
+        mat.emissiveIntensity = mat.userData.restIntensity;
+        if (alert) {
+          mat.emissive.add(new THREE.Color(0xf97316));
+          mat.emissiveIntensity = .44;
+        } else if (highlight) {
+          mat.emissive.add(new THREE.Color(0x38bdf8));
+          mat.emissiveIntensity = stationId==='bridge' ? .045 : .14;
+        }
+      }
+      if (mesh.userData.cadEdgeMat) {
+        mesh.userData.cadEdgeMat.color.setHex(alert ? 0xf97316 : highlight ? 0x38bdf8 : 0x94a3b8);
+        mesh.userData.cadEdgeMat.opacity = alert ? .55 : highlight ? (stationId==='bridge' ? .46 : .34) : ghosted ? .08 : .13;
+      }
+    }
+  }
+  function updateFilm() {
+    if (!model || stationId!=='deposition' || !recipe || !responses) return;
+    const film = model.obj.getObjectByName('Film_Surface');
+    // Relief is deliberately exaggerated. The source predicts a spread, not a measured wafer map.
+    const amplitude = clamp((responses.nu-1.15)/12,.006,.27);
+    film?.traverse(mesh => {
+      if (!mesh.isMesh) return;
+      const points = mesh.geometry.attributes.position;
+      const rest = mesh.userData.filmRest ??= Float32Array.from(points.array);
+      for (let i=0;i<points.count;i++) {
+        const radius = Math.hypot(rest[i*3],rest[i*3+2])/1.114;
+        points.setY(i,amplitude*Math.max(0,1-radius*radius));
+      }
+      points.needsUpdate = true;
+      mesh.geometry.computeVertexNormals();
+      mesh.geometry.computeBoundingBox();
+      for (const mat of mesh.userData.materialList) {
+        mat.color.set(0x38bdf8).lerp(new THREE.Color(0xf97316),clamp((responses.nu-1.3)/2.7,0,1));
+      }
+    });
+    const glow = model.obj.getObjectByName('Plasma_Emission');
+    glow?.traverse(mesh => {
+      if (!mesh.isMesh) return;
+      for (const mat of mesh.userData.materialList) {
+        mat.opacity = .052 + .13*clamp((recipe.power-800)/400,0,1);
+        mat.color.set(0x38bdf8).lerp(new THREE.Color(0xc048c8),clamp((responses.nu-1.3)/2.7,0,1));
+      }
+    });
+    canvas.dataset.filmRelief = amplitude.toFixed(5);
+  }
+  function arrange() {
+    if (!model) return;
+    for (const {node,rest,delta} of model.moves) {
+      node.position.copy(rest).addScaledVector(delta,spread);
+      if (stationId==='deposition' && node.name==='Showerhead_Electrode_Gap' && recipe) {
+        node.position.y += ((recipe.spacing-425)/150)*.19;
+      }
+    }
+    model.obj.updateWorldMatrix(true,true);
+  }
+  function rebuildPins() {
+    pins.forEach(p => p.button.remove());
+    lines.replaceChildren();
+    pins = [];
+    if (!model) return;
+    for (const [id,label] of stations[stationId].parts) {
+      if (stationId==='bridge' && id!==roleGroups[role]) continue;
+      const node = model.groups.get(id);
+      if (!node) continue;
+      const shape = document.createElementNS(ns,'g');
+      const path = document.createElementNS(ns,'path');
+      const dot = document.createElementNS(ns,'circle');
+      dot.setAttribute('r','3');
+      shape.append(path,dot);
+      lines.append(shape);
+      const button = document.createElement('button');
+      button.className = 'part-pin';
+      button.textContent = label;
+      button.dataset.part = id;
+      button.addEventListener('click',() => onPick(id));
+      container.append(button);
+      pins.push({id,node,anchor:vector(node.userData.pin),shape,path,dot,button});
+    }
+  }
+  function placePins(w,h) {
+    const placed = [];
+    const maxLabels = w<430 ? 2 : w<700 ? 3 : 5;
+    const priority = [...pins].sort((a,b) => Number(b.id===activePart)-Number(a.id===activePart));
+    for (const [index,pin] of priority.entries()) {
+      const screen = pin.node.localToWorld(pin.anchor.clone()).project(camera);
+      const x = (screen.x+1)*w/2, y = (1-screen.y)*h/2;
+      const show = labels && index<maxLabels && x>=0 && x<=w && y>4 && y<h-4;
+      pin.button.hidden = !show;
+      pin.shape.style.display = show ? '' : 'none';
+      if (!show) continue;
+      pin.button.setAttribute('aria-pressed',String(pin.id===activePart));
+      pin.shape.classList.toggle('chosen',pin.id===activePart);
+      placed.push({...pin,x,y,left:x<w*.5});
+    }
+    for (const left of [true,false]) {
+      const side = placed.filter(p => p.left===left).sort((a,b)=>a.y-b.y);
+      let previousY = 17;
+      side.forEach((pin,i) => {
+        const half = pin.button.offsetWidth/2;
+        const posX = left ? 10+half : w-10-half;
+        const posY = clamp(pin.y-14,Math.max(48,previousY+24),h-33-24*(side.length-1-i));
+        previousY = posY;
+        pin.button.style.left = posX+'px';
+        pin.button.style.top = posY+'px';
+        const edge = left ? posX+half : posX-half;
+        const elbow = edge+(left?9:-9);
+        pin.path.setAttribute('d',`M ${pin.x} ${pin.y} L ${elbow} ${posY} L ${edge} ${posY}`);
+        pin.dot.setAttribute('cx',pin.x);
+        pin.dot.setAttribute('cy',pin.y);
+      });
+    }
+  }
+  function frameModel(w,h) {
+    const target = closeUp && activeSubpart
+      ? visibleRoot.getObjectByName(activeSubpart) ?? visibleRoot
+      : visibleRoot;
+    const bounds = new THREE.Box3().setFromObject(target);
+    const center = bounds.getCenter(new THREE.Vector3());
+    camera.position.copy(center).addScaledVector(direction,30);
+    camera.lookAt(center);
+    camera.updateMatrixWorld();
+    const cameraBounds = new THREE.Box3();
+    const transform = new THREE.Matrix4();
+    target.traverse(mesh => {
+      if (!mesh.isMesh) return;
+      transform.multiplyMatrices(camera.matrixWorldInverse,mesh.matrixWorld);
+      cameraBounds.union(mesh.geometry.boundingBox.clone().applyMatrix4(transform));
+    });
+    const size = cameraBounds.getSize(new THREE.Vector3());
+    const midpoint = cameraBounds.getCenter(new THREE.Vector3());
+    const aspect = w/h;
+    const half = Math.max(size.y/.79,size.x/(aspect*.83))*.5/zoom;
+    Object.assign(camera,{left:midpoint.x-half*aspect,right:midpoint.x+half*aspect,
+      top:midpoint.y+half,bottom:midpoint.y-half});
+    camera.updateProjectionMatrix();
+    floor.position.y = (target === visibleRoot ? bounds : new THREE.Box3().setFromObject(visibleRoot)).min.y-.012;
+  }
+  function setDrawSize(width, height, ratio) {
+    if (width === drawWidth && height === drawHeight && ratio === drawRatio) return;
+    if (ratio !== drawRatio) renderer.setPixelRatio(ratio);
+    renderer.setSize(width, height, false);
+    drawWidth = width;
+    drawHeight = height;
+    drawRatio = ratio;
+  }
+  function draw(now) {
+    frame = 0;
+    const w = container.clientWidth, h = container.clientHeight;
+    if (!w || !h || !visibleRoot) return;
+    const dt = Math.min(.05,(now-previous)/1000);
+    previous = now;
+    const remainder = targetSpread-spread;
+    spread = motion.matches || Math.abs(remainder)<.001 ? targetSpread : spread+remainder*(1-Math.exp(-14*dt));
+    arrange();
+    frameModel(w,h);
+    const ratio = stationId === 'bridge'
+      ? Math.min(Math.max(devicePixelRatio, 1.5), 2.5, 3840 / w, 2160 / h)
+      : Math.min(devicePixelRatio, 1.65);
+    setDrawSize(w,h,ratio);
+    renderer.render(scene,camera);
+    placePins(w,h);
+    canvas.dataset.explode = spread.toFixed(3);
+    if (spread!==targetSpread) request();
+  }
+  function beginStory() {
+    if (!visibleRoot || graphicsLost || storyState) return false;
+    storyState = {station:stationId, direction:direction.clone(), spread, targetSpread, zoom, closeUp,
+      activePart, activeSubpart, excursion, recipe, responses};
+    cancelAnimationFrame(frame);
+    frame = 0;
+    return true;
+  }
+  function restoreStoryMovement() {
+    const movement = storyState?.movement;
+    if (!movement) return;
+    movement.node.rotation.z = movement.rotation;
+    movement.node.position.z = movement.position;
+    storyState.movement = null;
+  }
+  function endStory() {
+    if (!storyState) return;
+    const saved = storyState;
+    restoreStoryMovement();
+    storyState = null;
+    if (saved.station !== stationId) { request(); return; }
+    direction.copy(saved.direction);
+    ({spread, targetSpread, zoom, closeUp, activePart, activeSubpart, excursion, recipe, responses} = saved);
+    paintMaterials();
+    updateFilm();
+    request();
+  }
+  function paintStory(shot, progress, width, height) {
+    if (!storyState || graphicsLost || !visibleRoot) return null;
+    setDrawSize(width,height,1);
+    const context = renderer.getContext();
+    if (context.drawingBufferWidth !== width || context.drawingBufferHeight !== height) return null;
+    const ease = progress * progress * (3 - 2 * progress);
+    zoom = shot.fixedView ? 1 : shot.film === 'detail' ? .84 + ease * .10 : 1 + ease * .13;
+    closeUp = shot.film === 'detail';
+    direction.set(.62 + shot.yaw + (shot.fixedView ? 0 : ease * .19),
+      .47 + (shot.fixedView ? 0 : ease * .13),1).normalize();
+    spread = shot.spread * (shot.fixedView ? 1 : .74 + .26 * ease);
+    if (stationId === 'bridge') activeSubpart = shot.film === 'wide' ? null : shot.part;
+    else {
+      activePart = shot.film === 'wide' ? null : shot.part;
+      activeSubpart = shot.part;
+    }
+    if (stationId === 'etch') excursion = shot.value > 0;
+    if (stationId === 'deposition' && shot.coating) {
+      ({recipe, responses} = shot.coating);
+      updateFilm();
+    }
+    const key = shot.part + ':' + excursion + ':' + (shot.film ?? '');
+    if (storyState.shot !== key) {
+      storyState.shot = key;
+      paintMaterials();
+    }
+    restoreStoryMovement();
+    arrange();
+    const motion = shot.movement;
+    const moved = motion && visibleRoot.getObjectByName(motion.pivot ?? motion.part);
+    if (moved) {
+      storyState.movement = {node:moved, rotation:moved.rotation.z, position:moved.position.z};
+      if (motion.tilt) moved.rotation.z += THREE.MathUtils.lerp(...motion.tilt,ease);
+      if (motion.travel) moved.position.z += THREE.MathUtils.lerp(...motion.travel,ease);
+      moved.updateWorldMatrix(true,true);
+    }
+    if (shot.fixedView && storyState.comparisonCamera) camera.copy(storyState.comparisonCamera);
+    else {
+      frameModel(width,height);
+      if (shot.fixedView) storyState.comparisonCamera = camera.clone();
+    }
+    renderer.render(scene,camera);
+    const node = visibleRoot.getObjectByName(shot.part);
+    let point = null;
+    if (node) {
+      const anchor = node.userData.pin
+        ? node.localToWorld(vector(node.userData.pin))
+        : new THREE.Box3().setFromObject(node).getCenter(new THREE.Vector3());
+      anchor.project(camera);
+      point = [clamp((anchor.x + 1)/2, .07, .93), clamp((1-anchor.y)/2, .08, .92)];
+    }
+    return {canvas, point};
+  }
+  function captureFrame(width, height) {
+    if (!visibleRoot || graphicsLost || stationId !== 'bridge') {
+      return Promise.reject(new Error('The live model is unavailable.'));
+    }
+    const originalClear = renderer.getClearColor(new THREE.Color());
+    const originalAlpha = renderer.getClearAlpha();
+    try {
+      arrange();
+      frameModel(width, height);
+      setDrawSize(width, height, 1);
+      const context = renderer.getContext();
+      if (context.drawingBufferWidth !== width || context.drawingBufferHeight !== height) {
+        throw new Error('The graphics device could not allocate the full-size frame.');
+      }
+      renderer.setClearColor(0x101a29, 1);
+      renderer.render(scene, camera);
+      return new Promise((resolve, reject) => {
+        canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('The frame could not be saved.')));
+      });
+    } catch (error) {
+      return Promise.reject(error);
+    } finally {
+      renderer.setClearColor(originalClear, originalAlpha);
+      request();
+    }
+  }
+  function useRole(next) {
+    if (!roleGroups[next]) return;
+    role = next;
+    activeSubpart = null;
+    applyRole();
+  }
+  function applyRole() {
+    if (stationId!=='bridge' || !model) return;
+    for (const groupId of Object.values(roleGroups)) {
+      const group = model.obj.getObjectByName(groupId);
+      if (group) group.visible = groupId===roleGroups[role];
+    }
+    visibleRoot = model.obj.getObjectByName(roleGroups[role]) ?? model.obj;
+    activePart = roleGroups[role];
+    canvas.dataset.role = role;
+    paintMaterials();
+    rebuildPins();
+    request();
+  }
+  async function show(id) {
+    const ticket = ++revision;
+    if (graphicsLost) {
+      status('Studio still',true);
+      return;
+    }
+    if (model) scene.remove(model.obj);
+    model = visibleRoot = null;
+    rebuildPins();
+    renderer.clear();
+    stationId = id;
+    activePart = stations[id].defaultPart;
+    spread = targetSpread = 0;
+    zoom = 1;
+    excursion = false;
+    direction.copy(vector(views.iso).normalize());
+    canvas.dataset.loaded = '';
+    status('Loading assembly');
+    try {
+      if (!cache.has(id)) cache.set(id,loader.loadAsync('./media/'+stations[id].asset+'.glb').then(g=>collectModel(g.scene)));
+      const loaded = await cache.get(id);
+      if (ticket!==revision) return;
+      model = loaded;
+      visibleRoot = model.obj;
+      scene.add(model.obj);
+      if (stationId==='bridge') applyRole();
+      else rebuildPins();
+      paintMaterials();
+      updateFilm();
+      canvas.dataset.loaded = id;
+      status('Model ready');
+      request();
+    } catch(error) {
+      cache.delete(id);
+      if (ticket===revision) status('Studio still',error);
+    }
+  }
+  function rotate(dx,dy) {
+    const s = new THREE.Spherical().setFromVector3(direction);
+    s.theta -= dx*.009;
+    s.phi = clamp(s.phi-dy*.008,.04,Math.PI*.87);
+    direction.setFromSpherical(s).normalize();
+    canvas.dispatchEvent(new Event('orbit'));
+    request();
+  }
+  function setZoom(factor) {
+    zoom = clamp(zoom*factor,.55,2.5);
+    request();
+  }
+  canvas.addEventListener('webglcontextlost',() => {
+    graphicsLost = true;
+    revision++;
+    cancelAnimationFrame(frame);
+    frame = 0;
+    status('Studio still',true);
+  });
+  canvas.addEventListener('pointerdown',event => {
+    if (event.button!==0) return;
+    drag = {x:event.clientX,y:event.clientY,initialX:event.clientX,initialY:event.clientY,moved:false};
+    canvas.setPointerCapture(event.pointerId);
+  });
+  canvas.addEventListener('pointermove',event => {
+    if (!drag) return;
+    drag.moved ||= Math.hypot(event.clientX-drag.initialX,event.clientY-drag.initialY)>3;
+    if (drag.moved) rotate(event.clientX-drag.x,event.clientY-drag.y);
+    drag.x = event.clientX; drag.y = event.clientY;
+  });
+  canvas.addEventListener('pointerup',event => {
+    if (drag && !drag.moved && model) {
+      const rect = canvas.getBoundingClientRect();
+      ray.setFromCamera({x:(event.clientX-rect.left)*2/rect.width-1,y:1-(event.clientY-rect.top)*2/rect.height},camera);
+      const hits = ray.intersectObject(visibleRoot,true);
+      const selected = hits.map(hit => selectability(hit.object)).find(Boolean);
+      if (selected) onPick(selected.name);
+    }
+    drag = null;
+  });
+  canvas.addEventListener('pointercancel',() => {drag=null;});
+  canvas.addEventListener('wheel',e => {e.preventDefault();setZoom(Math.exp(-.001*e.deltaY));},{passive:false});
+  canvas.addEventListener('keydown',event => {
+    const arrows = {ArrowLeft:[16,0],ArrowRight:[-16,0],ArrowUp:[0,14],ArrowDown:[0,-14]};
+    if (arrows[event.key]) {event.preventDefault();rotate(...arrows[event.key]);}
+    if (event.key==='+' || event.key==='=') setZoom(1.1);
+    if (event.key==='-') setZoom(1/1.1);
+  });
+  new ResizeObserver(request).observe(container);
+  return {
+    show, captureFrame, beginStory, paintStory, endStory, setRole:useRole,
+    focusPart(id){activePart=id;paintMaterials();request();},
+    focusSubpart(name){
+      activeSubpart=name;
+      if (!name && closeUp) { closeUp=false; zoom=1; }
+      paintMaterials();
+      request();
+    },
+    setCloseUp(value){closeUp=value;zoom=1;request();},
+    setRecipe(next,values){recipe=next;responses=values;updateFilm();request();},
+    setExcursion(active){excursion=active;paintMaterials();request();},
+    setPins(show){labels=show;request();},
+    setView(view){direction.copy(vector(views[view]).normalize());zoom=1;request();},
+    setExplosion(fraction){targetSpread=clamp(fraction,0,1);request();},
+  };
+}
