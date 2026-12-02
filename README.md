@@ -1,12 +1,14 @@
 # Process Lab
 
+[**Open the live Process Lab**](https://h3zus-m.github.io/process-lab/#bridge)
+
 Process Lab is an interactive engineering portfolio by **Harsh Nileshkumar Mistry**. It uses live three-dimensional hardware models (`Three.js` WebGL), audited engineering charts, and interactive process films to show how to detect a process drift, optimize a recipe window, verify the outcome, and keep the improvement working.
 
 ![Process Lab previews showing an etch chamber, a pressure gauge, and a before-and-after brazing fixture comparison](docs/case-study-preview.png)
 
 ## Live Web App & Source Repositories
 
-- **Interactive Web Workbench (GitHub Pages):** Once Pages is enabled (`Settings -> Pages -> Source: GitHub Actions`), open `https://h3zus-m.github.io/process-lab/` (`#etch`, `#deposition`, or `#bridge`).
+- **Live stations** · [Plasma etch](https://h3zus-m.github.io/process-lab/#etch) · [Thin-film deposition](https://h3zus-m.github.io/process-lab/#deposition) · [Industry experience](https://h3zus-m.github.io/process-lab/#bridge)
 - **Project 1 Source (`SECOM` + `180,000`-row `SQLite` Telemetry):** [`semiconductor-fdc-workbench`](https://github.com/h3zus-m/semiconductor-fdc-workbench)
 - **Project 2 Source (`2^5` `PECVD` `DOE` + `20,000`-wafer Monte Carlo):** [`thin-film-doe-yield-optimizer`](https://github.com/h3zus-m/thin-film-doe-yield-optimizer)
 
