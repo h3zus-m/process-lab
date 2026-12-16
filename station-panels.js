@@ -47,6 +47,9 @@ const driftNotes = detail("How the detectors decide", `
 
 function mountEtch(root, hooks) {
   const driftCase = excursions[2];
+  const holdWafer = alarmDelays.weightedAlarm + 1;
+  const firstWarning = alarmDelays.sumAlarm + 1;
+  const replayStops = [[0, "Baseline"], [1, "Drift starts"], [firstWarning, "First warning"], [holdWafer, "Chamber hold"], [200, "Full trace"]];
   let exposed = 0;
   let timer = 0;
   let mode = "drift";
@@ -81,21 +84,26 @@ function mountEtch(root, hooks) {
   }
   function update() {
     const row = trace[leadIn + exposed - 1];
-    area.querySelector("[data-step]").value = exposed;
+    const replayPosition = area.querySelector("[data-step]");
+    replayPosition.value = exposed;
+    replayPosition.setAttribute("aria-valuetext", exposed === 0 ? "Before drift" : `Affected wafer ${exposed} of 200`);
     area.querySelector("[data-flow]").textContent = row.flow.toFixed(2);
     area.querySelector("[data-count]").textContent = `${exposed} / 200 exposed wafers`;
     area.querySelector("[data-current-wafer]").textContent = row.wafer;
-    area.querySelector("[data-state]").textContent = exposed >= 8 ? "Hold at wafer 8" : exposed > 0 ? "Drift active" : "Baseline";
+    area.querySelector("[data-state]").textContent = exposed >= holdWafer ? `Hold at wafer ${holdWafer}` : exposed > 0 ? "Drift active" : "Baseline";
     area.querySelector("[data-state]").dataset.active = String(exposed > 0);
     action(area, "run-excursion").textContent = timer ? "Pause replay" : exposed === 0 ? "Trigger gas drift (EXC-003)" : exposed === 200 ? "Replay drift (EXC-003)" : "Resume replay";
     action(area, "reset").disabled = exposed === 0 && !timer;
     lineChart(area.querySelector("svg"), exposed);
+    area.querySelectorAll("[data-replay-stop]").forEach(button => {
+      button.setAttribute("aria-pressed", String(Number(button.dataset.replayStop) === exposed));
+    });
     area.querySelectorAll("[data-delay]").forEach(node => {
       const crossed = exposed > Number(node.dataset.delay);
       node.dataset.crossed = String(crossed);
       node.querySelector(".ep-check").textContent = crossed ? "Seen" : "Waiting";
     });
-    area.querySelector("[data-hold]").hidden = exposed < 8;
+    area.querySelector("[data-hold]").hidden = exposed < holdWafer;
   }
   function move(value) {
     const wasActive = exposed > 0;
@@ -123,7 +131,6 @@ function mountEtch(root, hooks) {
     const readout = area.querySelector("[data-pm-readout]");
     if (!btnReset || !readout) return;
     btnReset.setAttribute("aria-pressed", String(pmResetEnabled));
-    btnReset.textContent = pmResetEnabled ? "Post-PM EWMA reset: ON" : "Post-PM EWMA reset: OFF";
     readout.textContent = pmResetEnabled
       ? "0 of 650 healthy wafers flagged (0.00%). All 189 alarms were correct (100.0% precision)."
       : "14 of 650 healthy wafers flagged (2.15%). 189 of 203 alarms were correct (93.1% precision).";
@@ -138,11 +145,12 @@ function mountEtch(root, hooks) {
         <svg viewBox="0 0 310 125" class="ep-chart" role="img" aria-label="Chlorine flow per wafer"></svg>
         <div class="ep-axis">Wafers since drift began</div>
       </div>
-      <div class="ep-buttons">${btn("run-excursion", "Trigger gas drift (EXC-003)", true)}${btn("reset", "Reset")}${btn("pm-reset", "Post-PM EWMA reset: ON")}</div>
-      <p class="ep-pm-note" data-pm-readout aria-live="polite"></p>
-      <p class="ep-caption">The exponentially weighted moving average (EWMA) keeps some memory of past readings. In either simulated preventive maintenance (PM) comparison, it caught 189 of 200 affected wafers (94.5% recall). The toggle compares recorded results while the chlorine replay shows the same original fault.</p>
-      <label class="ep-scrub">Replay position <output data-count></output><input type="range" data-step min="0" max="200" value="0" step="1"></label>
+      <div class="ep-buttons">${btn("run-excursion", "Trigger gas drift (EXC-003)", true)}${btn("reset", "Reset")}</div>
+      <div class="ep-scrub"><label for="drift-position">Replay position</label><output for="drift-position" data-count></output><input id="drift-position" type="range" data-step min="0" max="200" value="0" step="1"></div>
       <div class="ep-row ep-caption"><span data-current-wafer></span><span>Simulated chamber B / etcher 02</span></div>
+      <div class="replay-stops" role="group" aria-label="Jump to a replay milestone">
+        ${replayStops.map(([wafer, label]) => `<button type="button" data-replay-stop="${wafer}" aria-pressed="false"><strong>${label}</strong>${wafer > 0 ? `<small>Wafer ${wafer}</small>` : "<small>Before drift</small>"}</button>`).join("")}
+      </div>
       <section class="ep-block"><h4>First alarm after drift starts</h4>
       <p class="ep-caption">The first affected wafer is wafer 1 in this list and offset 0 on the chart.</p>
       <ul class="ep-events">${[
@@ -151,6 +159,13 @@ function mountEtch(root, hooks) {
       ].map(([name, delay]) => `<li data-delay="${delay}"><span class="ep-dot"></span><span>${name}</span><strong>Wafer ${delay + 1}</strong><span class="ep-check">Waiting</span></li>`).join("")}</ul></section>
       <div class="ep-hold" data-hold hidden><h4>Modeled chamber hold</h4><p>I used an out-of-control action plan (OCAP), a procedure for responding to an alarm. The rule held the chamber at wafer 8 when either the exponentially weighted moving average (EWMA) or principal component analysis (PCA) alarm fired. The replay follows the original trace so you can compare the later alarms.</p><dl class="ep-facts">
       ${small("Wafers protected", "192 / 200")}${small("Modeled scrap avoided", "$441,600")}${small("Modeled dispatch detection", "18.5 to 0.7 hours")}</dl></div>
+      <section class="ep-block maintenance-comparison">
+        <h4>Compare the reset after maintenance</h4>
+        <p class="ep-caption">An exponentially weighted moving average keeps some memory of earlier readings, like a thermostat that smooths short temperature swings. After maintenance, that memory can still reflect the old process. Compare two recorded simulations to see what clearing it changes.</p>
+        <div class="ep-buttons">${btn("pm-reset", "Clear detector memory after maintenance")}</div>
+        <p class="ep-pm-note" data-pm-readout aria-live="polite"></p>
+        <p class="ep-caption">Both settings caught 189 of 200 affected wafers. The toggle compares the recorded results while the replay follows the original trace.</p>
+      </section>
       <section class="ep-block ep-exc-card"><div class="ep-row"><h4>Four simulated faults and their sensor signals</h4><span class="ep-state">180,000 readings</span></div>
         <p class="ep-caption">Inspect each affected part on the teaching model. Structured Query Language (SQL) groups readings from the main recipe step (STEP_2) into one row per wafer. A sigma here is one typical spread of a healthy signal. The chlorine replay uses case 003.</p>
         <div class="ep-tabs ep-exc-tabs" role="group" aria-label="Select simulated excursion">${excursions.map(e => `<button type="button" data-exc="${e.id}" aria-pressed="${e.id === activeExc}">${e.id}</button>`).join("")}</div>
@@ -159,6 +174,9 @@ function mountEtch(root, hooks) {
       ${detail("What the flow and hold mean", `<p>The gas unit (standard cubic centimeters per minute, sccm) counts how much gas would occupy a given volume at standard conditions. A typical healthy wafer receives about 150 standard cubic centimeters per minute. Excursion Case 003 (EXC-003) simulates eight affected lots with injected excess flow ranging from +0.55 to +10.60 in those same units.</p><p>I averaged 12 readings during the main processing step per wafer. Zero on the chart is the first affected wafer. The vertical scale changes to fit the visible history. The dotted upper line marks unusual flow relative to the first 250 healthy wafers.</p><p>The simulator contains 180,000 time-stamped readings across 5,000 wafers. At $2,300 per wafer, preventing 192 modeled losses reduces $460,000 of exposure by $441,600. Direct containment fell from 38.0 to 11.2 hours. Including downstream queues, the full cycle fell from 178.0 to 151.2 hours.</p>`)}
       ${driftNotes}`;
     area.querySelector("[data-step]").addEventListener("input", event => { stop(); move(Number(event.target.value)); });
+    area.querySelectorAll("[data-replay-stop]").forEach(button => {
+      button.onclick = () => { stop(); move(Number(button.dataset.replayStop)); };
+    });
     action(area, "run-excursion").onclick = () => { if (timer) { stop(); update(); } else runExcursion(); };
     action(area, "reset").onclick = () => { stop(); move(0); };
     action(area, "pm-reset").onclick = () => { pmResetEnabled = !pmResetEnabled; updatePmToggle(); };
@@ -215,6 +233,9 @@ function mountEtch(root, hooks) {
 function mountDeposition(root, hooks) {
   let recipe = { ...baselineRecipe };
   let comparisonVisible = false;
+  const baseline = predictRecipe(baselineRecipe);
+  const formatReading = (value, response) =>
+    value.toFixed(response.digits) + (response.unit === "%" ? "%" : response.unit ? " " + response.unit : "");
   root.innerHTML = `<div class="ep-header"><p class="ep-kicker">Recipe optimization</p><h3>Film response explorer</h3></div>
     <p class="ep-intro">A wafer receives a glass coating, like a sheet receiving an even coat of spray paint. I modeled which settings keep it even while meeting three other requirements.</p>
     <div class="ep-buttons">${btn("golden", "Compare baseline vs. golden recipe", true)}${btn("baseline", "Restore baseline")}</div>
@@ -225,7 +246,8 @@ function mountDeposition(root, hooks) {
     </label>`).join("")}</div></section>
     <section class="ep-block"><div class="ep-row"><h4>Predicted film properties</h4><span class="ep-state" data-passing></span></div>
       <div class="ep-gauges">${responses.map(r => `<div class="ep-gauge" data-gauge="${r.key}"><div class="ep-row"><span>${r.label}</span><output data-response="${r.key}"></output></div>
-        <div class="ep-meter" aria-hidden="true"><i></i><b></b></div><div class="ep-row ep-caption"><span>${r.window}</span><span data-verdict></span></div></div>`).join("")}</div></section>
+        <div class="ep-meter" aria-hidden="true"><i></i><b></b></div><div class="ep-row ep-caption"><span>${r.window}</span><span data-verdict></span></div>
+        <div class="recipe-baseline" data-baseline hidden><span>Baseline</span><span>${formatReading(baseline[r.key], r)}</span></div></div>`).join("")}</div></section>
     <section class="ep-comparison" hidden data-comparison><h4>Same disturbances, two recipes</h4>
       <p>I applied the same random disturbances to 20,000 simulated wafers per recipe. This compares repeatability with the same test, like driving two cars over the same bumps. The gauges above predict one exact set of settings. The table averages across jittered settings, so the baseline gauge reads 2.81% while the simulated average is 2.80%.</p>
       <table><caption>Published simulation results</caption><thead><tr><th>Property</th><th>Baseline</th><th>Golden</th></tr></thead><tbody>
@@ -270,9 +292,10 @@ function mountDeposition(root, hooks) {
       const gauge = root.querySelector(`[data-gauge="${r.key}"]`);
       gauge.dataset.within = String(pass);
       const output = gauge.querySelector("output");
-      output.textContent = `${value.toFixed(r.digits)}${r.unit === "%" ? "%" : r.unit ? " " + r.unit : ""}`;
+      output.textContent = formatReading(value, r);
       output.setAttribute("title", r.help);
       gauge.querySelector("[data-verdict]").textContent = pass ? "Within range" : "Outside range";
+      gauge.querySelector("[data-baseline]").hidden = isBaseline;
       const scale = v => Math.max(0, Math.min(100, 100 * (v - r.axis[0]) / (r.axis[1] - r.axis[0])));
       const [lo, hi] = [scale(r.min ?? r.axis[0]), scale(r.max ?? r.axis[1])];
       const meter = gauge.querySelector(".ep-meter");

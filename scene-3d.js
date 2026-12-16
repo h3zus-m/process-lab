@@ -256,8 +256,17 @@ export function createScene(container, onPick, status) {
     if (!model) return;
     for (const {node,rest,delta,inspection} of model.moves) {
       node.position.copy(rest).addScaledVector(storyState ? delta : inspection,spread);
-      if (stationId==='deposition' && node.name==='Showerhead_Electrode_Gap' && recipe) {
-        node.position.y += ((recipe.spacing-425)/150)*.19;
+    }
+    if (stationId==='deposition' && recipe) {
+      const gapChange = ((recipe.spacing-425)/150)*.14;
+      const insert = model.obj.getObjectByName('Deposition_Electrode_Insert');
+      const glow = model.obj.getObjectByName('Plasma_Glow');
+      // Both authored groups have their local origin at zero. Keep the external lid fixed.
+      if (insert) insert.position.y = gapChange;
+      if (glow) {
+        const waferHeight = 1.73;
+        glow.position.y -= waferHeight * gapChange / .50;
+        glow.scale.y = 1 + gapChange / .50;
       }
     }
     model.obj.updateWorldMatrix(true,true);
@@ -464,10 +473,14 @@ export function createScene(container, onPick, status) {
     }
     restoreStoryMovement();
     arrange();
+    const savedNodes = new Set();
     for (const motion of [].concat(shot.movement ?? [])) {
       const moved = visibleRoot.getObjectByName(motion.pivot ?? motion.part);
       if (!moved) continue;
-      storyState.movement.push({node:moved, rotation:moved.rotation.clone(), position:moved.position.clone()});
+      if (!savedNodes.has(moved)) {
+        savedNodes.add(moved);
+        storyState.movement.push({node:moved, rotation:moved.rotation.clone(), position:moved.position.clone()});
+      }
       const [start,end] = motion.timing ?? [0,1];
       const time = clamp((progress-start)/(end-start),0,1);
       const eased = time*time*(3-2*time);

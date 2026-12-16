@@ -1,6 +1,6 @@
 # Process Lab
 
-[**Open the live Process Lab**](https://h3zus-m.github.io/process-lab/#bridge)
+[**Open the 8K hardware gallery**](https://h3zus-m.github.io/process-lab/gallery.html) · [Open the interactive Process Lab](https://h3zus-m.github.io/process-lab/#bridge)
 
 Process Lab is an interactive engineering portfolio by **Harsh Nileshkumar Mistry**. It uses live three-dimensional hardware models (`Three.js` WebGL), audited engineering charts, and interactive process films to show how to detect a process drift, optimize a recipe window, verify the outcome, and keep the improvement working.
 
@@ -25,6 +25,8 @@ Open [Process Lab](http://127.0.0.1:5175/). The workbench runs locally with zero
 
 ## Explore the workbench
 
+The [hardware gallery](https://h3zus-m.github.io/process-lab/gallery.html) shows the assembled and exploded views of all seven models. Each full-size image is rendered at 7,680 by 4,320 pixels, where one pixel is one picture dot. See the [hardware audit](docs/studio-audit.md) for the checks and their scope.
+
 | Station | What you can try |
 | --- | --- |
 | **Plasma etch (`#etch`)** | Replay simulated chlorine gas drift (`EXC-003`), compare `CUSUM` (6 wafers), `EWMA` (7 wafers / hold at wafer 8 saving 192 of 200 wafers), `Shewhart` (13 wafers), and `PCA` (15 wafers), or switch to the public `UCI SECOM` factory benchmark. |
@@ -47,6 +49,10 @@ npm test
 To regenerate the 3D assets and studio stills with Blender 5.2:
 
 ```sh
-blender --background --python-exit-code 1 --python blender-bridge/generate_pcs_assets.py -- bridge-hardware
-blender --background --python-exit-code 1 --python blender-bridge/verify_renders.py -- bridge-studio
+blender --background --python-exit-code 1 --python blender-bridge/generate_pcs_assets.py
+blender --background --python-exit-code 1 --python blender-bridge/verify_geometry.py
+blender --background --python-exit-code 1 --python blender-bridge/verify_renders.py -- etch-chamber-fdc pecvd-chamber-doe bridge-hardware bridge-studio
+blender --background --python-exit-code 1 --python blender-bridge/render_studio.py
 ```
+
+With Pillow available, run `python blender-bridge/studio_images.py` after rendering to refresh the reduced-size gallery previews from the original stills.

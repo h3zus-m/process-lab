@@ -4,6 +4,7 @@ Run with blender --background --python-exit-code 1 --python verify_renders.py.
 Optional names following -- select individual stations.
 """
 
+import os
 import sys
 from pathlib import Path
 
@@ -14,11 +15,11 @@ from mathutils import Vector
 ROOT = Path(__file__).resolve().parents[1]
 ASSETS = ("etch-chamber-fdc", "pecvd-chamber-doe", "bridge-hardware")
 BRIDGE_ROLES = {
-    "generac": ("Generac_PM820", (.62, -1, .68), .76),
-    "usc": ("USC_Picking_Bin", (.48, -1, .56), .36),
-    "vindeep": ("Vindeep_Calibration_Bench", (.33, -1, .42), .38),
-    "larsen": ("LT_Weld_Crawler", (.79, -1, .49), .44),
-    "banco": ("Banco_Brazing_Fixture", (.72, -1, .78), .24),
+    "generac": ("Generac_PM820", (.62, -1, .68)),
+    "usc": ("USC_Picking_Bin", (.48, -1, .56)),
+    "vindeep": ("Vindeep_Calibration_Bench", (.33, -1, .42)),
+    "larsen": ("LT_Weld_Crawler", (.79, -1, .49)),
+    "banco": ("Banco_Brazing_Fixture", (.72, -1, .78)),
 }
 
 
@@ -74,13 +75,17 @@ def render_pair(name, studio=False, selected_role=None, large_output=None):
     if not meshes or not movable:
         raise RuntimeError("Missing selectable geometry or exploded travel in "+name)
     scene = bpy.context.scene
-    scene.render.engine = "CYCLES"
+    scene.render.engine = os.getenv("PROCESS_LAB_STILL_ENGINE", "CYCLES")
     full_resolution = studio or name != "bridge-hardware"
-    scene.cycles.samples = 32 if full_resolution else 18
-    if full_resolution:
-        use_gpu(scene)
-    scene.cycles.use_denoising = True
-    scene.cycles.max_bounces = 5
+    samples = int(os.getenv("PROCESS_LAB_RENDER_SAMPLES", "32" if full_resolution else "18"))
+    if scene.render.engine == "CYCLES":
+        scene.cycles.samples = samples
+        if full_resolution:
+            use_gpu(scene)
+        scene.cycles.use_denoising = True
+        scene.cycles.max_bounces = 5
+    else:
+        scene.eevee.taa_render_samples = samples
     scene.render.resolution_x, scene.render.resolution_y = (
         (7680, 4320) if large_output else (3840, 2160) if full_resolution else (1000, 760)
     )
@@ -113,8 +118,8 @@ def render_pair(name, studio=False, selected_role=None, large_output=None):
     if studio:
         scene.render.image_settings.file_format = "JPEG"
         scene.render.image_settings.quality = 96
-        stations = {role: bpy.data.objects[group_name] for role, (group_name, _, _) in BRIDGE_ROLES.items()}
-        for role, (_, direction, travel) in BRIDGE_ROLES.items():
+        stations = {role: bpy.data.objects[group_name] for role, (group_name, _) in BRIDGE_ROLES.items()}
+        for role, (_, direction) in BRIDGE_ROLES.items():
             if selected_role and role != selected_role:
                 continue
             root = stations[role]
@@ -122,14 +127,17 @@ def render_pair(name, studio=False, selected_role=None, large_output=None):
                 for child in other.children_recursive:
                     child.hide_render = other != root
             root.location = (0, 0, 0)
-            for obj in root.children_recursive:
-                if "explode" in obj:
-                    x, y, z = obj["explode"]
-                    obj.location += Vector((x, -z, y)) * travel
             detail = [obj for obj in root.children_recursive if obj.type == "MESH"]
-            frame(camera, detail, Vector(direction).normalized(), 16 / 9)
-            scene.render.filepath = str(Path(large_output).resolve() if large_output else output / f"bridge-{role}-studio.jpg")
-            bpy.ops.render.render(write_still=True)
+            for state in (("studio",) if large_output else ("studio", "exploded")):
+                if state == "exploded":
+                    for obj in root.children_recursive:
+                        if "explode" in obj:
+                            x, y, z = obj.get("inspectionTravel", obj["explode"])
+                            obj.location += Vector((x, -z, y))
+                frame(camera, detail, Vector(direction).normalized(), 16 / 9)
+                scene.render.filepath = str(Path(large_output).resolve() if large_output else
+                                            output / f"bridge-{role}-{state}.jpg")
+                bpy.ops.render.render(write_still=True)
         return
     for state in ("closed", "exploded"):
         if state == "exploded":

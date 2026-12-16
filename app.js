@@ -101,6 +101,21 @@ function resetView() {
   setPressed($('bridge-closeup'),false);
   document.querySelectorAll('[data-view]').forEach(b=>setPressed(b,b.dataset.view==='iso'));
 }
+document.querySelector('.station-map').addEventListener('click', event => {
+  const jump = event.target.closest('[data-jump]')?.dataset.jump;
+  if (!jump) return;
+  const targets = {
+    hardware: '.viewer-head h2',
+    experiment: id === 'bridge' ? '#bridge-role-heading' : '#station-panel .ep-header h3',
+    evidence: id === 'bridge' ? '[data-dossier-tab="ownership"]' : '.project-figures h2',
+  };
+  const target = document.querySelector(targets[jump]);
+  if (!target) return;
+  if (jump === 'evidence' && id === 'bridge') target.click();
+  if (!target.matches('button')) target.tabIndex = -1;
+  target.focus({preventScroll:true});
+  target.scrollIntoView({block:'start'});
+});
 function openStation(next,writeHash=false) {
   if ($('story-dialog').open) $('story-dialog').close();
   panel?.destroy?.();
@@ -110,7 +125,10 @@ function openStation(next,writeHash=false) {
   const rolePicker = $('bridge-role-picker');
   const partPicker = $('bridge-part-picker');
   $('bridge-save-status').textContent = '';
-  if (id!=='bridge') $('bridge-studio').href = './artifacts-qa/'+item.asset+'-closed.png'+release;
+  if (id!=='bridge') {
+    $('bridge-studio').href = './artifacts-qa/'+item.asset+'-closed.png'+release;
+    $('studio-full').href = './studio/'+id+'-assembled-8k.jpg'+release;
+  }
   for (const picker of [rolePicker, partPicker]) {
     picker.hidden = id !== 'bridge';
     picker.replaceChildren();
@@ -120,6 +138,11 @@ function openStation(next,writeHash=false) {
   if (writeHash) history.replaceState(null,'','#'+next);
   $('station-title').textContent = item.title;
   $('station-description').textContent = item.description;
+  for (const [key, [heading, description]] of Object.entries(item.map)) {
+    $('map-'+key).textContent = heading;
+    $('map-'+key+'-detail').textContent = description;
+  }
+  $('map-experiment-icon').setAttribute('href','#i-'+item.icon);
   $('station-number').textContent = 'Station 0'+(Object.keys(stations).indexOf(id)+1);
   $('station-study').textContent = item.study;
   $('stations').querySelectorAll('button').forEach(b => {
@@ -157,6 +180,7 @@ function openStation(next,writeHash=false) {
       engine?.setExplosion(spread);
       bridgeRole = role;
       $('bridge-studio').href = './artifacts-qa/bridge-'+role+'-studio.jpg'+release;
+      $('studio-full').href = './studio/'+role+'-assembled-8k.jpg'+release;
       $('bridge-save-status').textContent = '';
       engine?.setRole(role);
       inspect(roleGroups[role]);

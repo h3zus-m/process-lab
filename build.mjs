@@ -8,7 +8,16 @@ const root = path.dirname(fileURLToPath(import.meta.url));
 const dist = path.join(root, 'dist');
 const staging = path.join(root, '.runtime', 'dist-staging');
 
+const studioStudies = ['etch', 'deposition', 'generac', 'usc', 'vindeep', 'larsen', 'banco'];
+
 export const runtimeFiles = [
+  'gallery.html',
+  'studio.css',
+  ...studioStudies.flatMap(study => [
+    `studio/${study}-preview.jpg`,
+    `studio/${study}-assembled-8k.jpg`,
+    `studio/${study}-exploded-8k.jpg`,
+  ]),
   'index.html',
   'favicon.svg',
   'styles.css',
@@ -124,7 +133,7 @@ export function runtimeContents(relative) {
   const contents = fs.readFileSync(path.join(root, relative));
   if (!versionedText.has(path.extname(relative))) return contents;
   return Buffer.from(contents.toString('utf8').replace(
-    /(['"])(\.\/[^'"\s]+\.(?:css|js|mjs|svg|woff2))\1/g,
+    /(['"])(\.\/[^'"\s]+\.(?:css|js|mjs|svg|woff2|html|jpg))\1/g,
     (match, quote, url) => {
       const target = path.posix.join(path.posix.dirname(relative), url);
       return runtimeFileSet.has(target) ? `${quote}${url}?v=${release}${quote}` : match;
@@ -132,10 +141,10 @@ export function runtimeContents(relative) {
   ));
 }
 
-async function removeWithRetry(target) {
+async function retryOnWindows(operation) {
   for (let attempt = 0; ; attempt++) {
     try {
-      fs.rmSync(target, {recursive: true, force: true});
+      operation();
       return;
     } catch (error) {
       if (process.platform !== 'win32' || !['EPERM', 'EBUSY', 'ENOTEMPTY'].includes(error.code) || attempt === 5) throw error;
@@ -144,13 +153,13 @@ async function removeWithRetry(target) {
   }
 }
 
-await removeWithRetry(staging);
+await retryOnWindows(() => fs.rmSync(staging, {recursive: true, force: true}));
 fs.mkdirSync(staging, {recursive: true});
 for (const relative of runtimeFiles) {
   const target = path.join(staging, relative);
   fs.mkdirSync(path.dirname(target), {recursive: true});
   fs.writeFileSync(target, runtimeContents(relative));
 }
-await removeWithRetry(dist);
-fs.renameSync(staging, dist);
+await retryOnWindows(() => fs.rmSync(dist, {recursive: true, force: true}));
+await retryOnWindows(() => fs.renameSync(staging, dist));
 console.log(`Built ${runtimeFiles.length} verified runtime files into dist/ for release ${release}.`);

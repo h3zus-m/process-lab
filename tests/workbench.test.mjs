@@ -131,7 +131,29 @@ test('Banco comparison moves one tube and its fixture through distinct poses', (
   assert.equal(action.movement[1].part,'Banco_Alignment_Fixture');
   assert.ok(before.movement[0].tilt[0] > 0);
   assert.ok(before.movement[1].slideY[0] > 0);
-  assert.deepEqual(after.movement.map(move => move.tilt ?? move.slideY),[[0,0],[0,0]]);
+  assert.deepEqual(after.movement.map(move => move.tilt ?? move.slideY ?? move.slideX),[[0,0],[0,0],[0,0]]);
+  const [align, guide, insert] = action.movement;
+  assert.equal(insert.pivot,align.pivot);
+  assert.ok(insert.timing[0] > Math.max(align.timing[1],guide.timing[1]),'Tube enters before alignment completes');
+  assert.ok(insert.slideX[0] < 0 && align.tilt[1] === 0);
+  // The illustrated tube tip must stay clear of the witness ring throughout alignment.
+  const tubePivot = -1.05;
+  const tipFromPivot = 2.17;
+  const witnessMouth = 1.012;
+  assert.ok(tubePivot + insert.slideX[0] + tipFromPivot < witnessMouth);
+  assert.ok(tubePivot + insert.slideX[1] + tipFromPivot > witnessMouth);
+});
+
+test('The optical scan stays on its cross-seam rail and the centered probe remains fixed', () => {
+  const [, action] = caseStory('bridge','larsen').comparison.phases;
+  assert.equal(action.movement.length,1);
+  const [motion] = action.movement;
+  assert.equal(motion.pivot,'Optical_Head_Slide');
+  // Blender rail endpoints are +/- .50 with a slide center at -.03 and a .17 half-width.
+  for (const travel of motion.travel) {
+    const center = -.03 - travel;
+    assert.ok(center-.17 >= -.50 && center+.17 <= .50,'Optical carriage leaves the rails');
+  }
 });
 
 test('Every comparison close-up and animation maps to exported hardware', () => {
@@ -170,7 +192,39 @@ test('Local Evidence Advisor retrieves verified technical and role records', () 
   assert.equal(findEvidence('unrelated banana'), null);
 });
 
-test('Blender GLB assets, Cycles QA renders, and dist bundle exist with zero disallowed tokens', () => {
+function jpegSize(bytes) {
+  assert.equal(bytes.readUInt16BE(0), 0xffd8);
+  let offset = 2;
+  while (offset + 8 < bytes.length) {
+    const marker = bytes.readUInt16BE(offset);
+    if (marker === 0xffc0 || marker === 0xffc2) {
+      return [bytes.readUInt16BE(offset + 7), bytes.readUInt16BE(offset + 5)];
+    }
+    offset += 2 + bytes.readUInt16BE(offset + 2);
+  }
+  assert.fail('No image dimension marker');
+}
+
+test('Public gallery links seven distinct native 8K image pairs without eagerly loading them', () => {
+  const html = runtimeContents('gallery.html').toString('utf8');
+  const landing = runtimeContents('index.html').toString('utf8');
+  assert.ok(landing.includes(`./gallery.html?v=${release}`));
+  const rendered = [...html.matchAll(/href="\.\/studio\/([^"?]+-8k\.jpg)\?v=/g)];
+  assert.equal(rendered.length, 14);
+  assert.equal(new Set(rendered.map(link => link[1])).size, 14);
+  for (const study of ['etch', 'deposition', ...roles.map(role => role.id)]) {
+    const assembled = fs.readFileSync(path.join(root, 'studio', `${study}-assembled-8k.jpg`));
+    const exploded = fs.readFileSync(path.join(root, 'studio', `${study}-exploded-8k.jpg`));
+    assert.deepEqual(jpegSize(assembled), [7680, 4320]);
+    assert.deepEqual(jpegSize(exploded), [7680, 4320]);
+    assert.ok(!assembled.equals(exploded), `Identical poses for ${study}`);
+    assert.deepEqual(jpegSize(fs.readFileSync(path.join(root, 'studio', `${study}-preview.jpg`))), [960, 540]);
+  }
+  assert.equal((html.match(/<img [^>]*-preview\.jpg/g) ?? []).length, 7);
+  assert.doesNotMatch(html, /<img [^>]*-8k\.jpg/);
+});
+
+test('Blender models, renders, and dist bundle exist with zero disallowed tokens', () => {
   for (const rel of runtimeFiles) {
     const src = path.join(root, rel);
     const dst = path.join(root, 'dist', rel);
@@ -186,17 +240,7 @@ test('Blender GLB assets, Cycles QA renders, and dist bundle exist with zero dis
       assert.deepEqual([image.readUInt32BE(16), image.readUInt32BE(20)], [3840, 2160], `Unexpected chamber still dimensions: ${rel}`);
     }
     if (/^artifacts-qa\/bridge-.+-(studio|exploded)\.jpg$/.test(rel)) {
-      const image = fs.readFileSync(src);
-      assert.equal(image.readUInt16BE(0), 0xffd8, `Missing JPEG header: ${rel}`);
-      let offset = 2;
-      while (offset + 8 < image.length) {
-        const marker = image.readUInt16BE(offset);
-        if (marker === 0xffc0 || marker === 0xffc2) break;
-        offset += 2 + image.readUInt16BE(offset + 2);
-      }
-      assert.ok(offset + 8 < image.length, `No frame header: ${rel}`);
-      assert.equal(image.readUInt16BE(offset + 5), 2160, `Unexpected studio height: ${rel}`);
-      assert.equal(image.readUInt16BE(offset + 7), 3840, `Unexpected studio width: ${rel}`);
+      assert.deepEqual(jpegSize(fs.readFileSync(src)), [3840, 2160], `Unexpected studio dimensions: ${rel}`);
     }
   }
 

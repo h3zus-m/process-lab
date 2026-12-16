@@ -290,17 +290,43 @@ def viewport(mesh, angle, height):
 
 def showerhead(mesh, z):
     mesh.turn((0,0,z),[(1.33,-.22),(1.49,-.18),(1.53,-.15),(1.53,-.04),(1.44,.00),
-                        (1.33,.07),(1.29,.16),(.96,.22),(.54,.235),(0,.235),(0,-.22)],"shell",n=96)
-    mesh.drum((0,0,z-.205),1.25,.045,"dark")
-    mesh.drum((0,0,z-.237),1.13,.032,"ceramic")
-    for radius, count in ((.20,8),(.43,16),(.65,24),(.85,32),(1.02,38)):
-        for j in range(count):
-            a = TAU*j/count
-            mesh.drum((radius*math.cos(a),radius*math.sin(a),z-.254),.022,.002,"dark",n=8,rim=.0002)
+                        (1.33,.07),(1.29,.16),(.96,.22),(.54,.235),(0,.235),(0,-.105),
+                        (1.15,-.105),(1.15,-.22)],"shell",n=96)
     mesh.drum((0,0,z-.075),1.535,.024,"black",bore=1.515)
     bolts(mesh,(0,0,z-.011),1.416,24,size=.050)
     mesh.drum((0,0,z+.26),.53,.09,"dark")
     mesh.drum((0,0,z+.33),.38,.07,"ceramic")
+
+
+SHOWERHEAD_RINGS = ((.20,8),(.43,16),(.65,24),(.85,32),(1.02,38))
+
+
+def perforated_face(parent, z):
+    """Cut real gas passages through the face above the wafer."""
+    plate = Mesh("Perforated_Gas_Distributor_Face", parent)
+    plate.drum((0,0,z),1.13,.042,"ceramic",n=128)
+    face = plate.finish()
+    cutters = Mesh("Temporary_Distributor_Bore_Cutters", parent)
+    for radius, count in SHOWERHEAD_RINGS:
+        for i in range(count):
+            angle = TAU*i/count
+            cutters.turn((radius*math.cos(angle),radius*math.sin(angle),z),
+                         [(.029,-.06),(.029,.06),(0,.06),(0,-.06)],"ceramic",n=12)
+    target = cutters.finish()
+    bpy.context.view_layer.objects.active = face
+    bore = face.modifiers.new("Through gas passages", "BOOLEAN")
+    bore.operation = "DIFFERENCE"
+    bore.object = target
+    bpy.ops.object.modifier_apply(modifier=bore.name)
+    bpy.data.objects.remove(target,do_unlink=True)
+
+
+def lid_feedthrough(parent, name, y, z, outer_x, inner_x):
+    mount = Mesh(name, parent)
+    mount.drum(((outer_x+inner_x)/2,y,z),.105,outer_x-inner_x,"turned",X,bore=.057)
+    mount.drum((outer_x-.018,y,z),.146,.036,"shell",X,bore=.057)
+    bolts(mount,(outer_x,y,z),.116,4,axis=X,size=.013)
+    mount.finish()
 
 
 def wafer(parent, z, deposition=False):
@@ -387,6 +413,8 @@ def etch():
     top=Mesh("Machined_Lid_and_Gas_Distributor",lid)
     showerhead(top,2.70)
     top.finish()
+    perforated_face(lid,2.463)
+    lid_feedthrough(lid,"Chlorine_Lid_Feedthrough",.60,2.72,1.44,1.23)
     rf=group("RF_Match_Network",lid,pin=(.09,-.08,3.49),travel=(0,0,.25),inspection=(0,0,.65))
     m=Mesh("Radio_Frequency_Tuning_Hardware",rf)
     m.drum((0,0,3.09),.20,.18,"turned")
@@ -421,7 +449,8 @@ def etch():
     m.drum((1.99,.02,2.85),.113,.065,"turned",n=8)
     for x in (1.52,2.43):
         fitting(m,(x,.02,2.20),X,.11)
-    m.tube([(1.53,.02,2.20),(1.23,.02,2.20),(1.23,.60,2.20),(1.23,.60,2.72),(1.04,.60,2.72)],.058,"turned")
+    m.tube([(1.53,.02,2.20),(1.36,.02,2.20),(1.36,.60,2.20),(1.53,.60,2.20),
+            (1.53,.60,2.72),(1.44,.60,2.72)],.057,"turned")
     m.tube([(2.42,.02,2.20),(2.58,.02,2.20),(2.58,.78,2.20),(2.58,.78,.50)],.054,"turned")
     m.box((2.24,.78,.48),(.83,.28,.10),"base")
     fitting(m,(2.58,.78,.56),Z,.11)
@@ -442,7 +471,7 @@ def etch():
     m.finish()
     blade = group("Etch_Throttle_Pivot", exhaust, offset=pipe(2.03), pin=(0,0,0))
     m = Mesh("Copper_Exhaust_Throttle_Blade", blade)
-    m.drum((0,0,0),.187,.04,"copper",(.74,-.31,.60),n=64)
+    m.drum((0,0,0),.187,.04,"copper",a,n=64)
     m.drum((0,0,0),.031,.42,"turned",Z,n=24)
     m.finish()
     group("Etch_Control_View", offset=(1.51,-.36,1.63), pin=(0,0,0))
@@ -476,6 +505,12 @@ def deposition():
     showerhead(b,2.60)
     b.drum((0,0,2.96),.30,.13,"ceramic")
     b.finish()
+    insert=group("Deposition_Electrode_Insert",lid)
+    perforated_face(insert,2.342)
+    seat=Mesh("Deposition_Electrode_Guide_Sleeve",insert)
+    seat.drum((0,0,2.393),1.142,.064,"dark",bore=1.105)
+    seat.finish()
+    lid_feedthrough(lid,"Deposition_Shared_Lid_Feedthrough",.18,2.72,1.47,1.27)
     power=group("RF_Power_Supply",lid,pin=(-.37,-.42,3.32),travel=(0,0,.37),inspection=(0,0,.72))
     b=Mesh("Dual_Frequency_Generator",power)
     b.box((-.09,.10,3.23),(1.74,1.08,.48),"dark",.09)
@@ -502,12 +537,21 @@ def deposition():
         for x in (1.43,2.18):
             fitting(b,(x,y,2.09),X,.09)
         b.tube([(2.12,y,2.09),(2.42+i*.19,y,2.09),(2.42+i*.19,y,.72),(2.27,y,.72)],.053,"turned")
-        b.tube([(1.56,y,2.09),(1.28,y,2.09),(1.28,y,2.57),(1.10,y,2.57)],.045,"turned")
+        b.tube([(1.56,y,2.09),(1.46,y,2.09),(1.46,y,2.48),(1.66,y,2.48),
+                (1.66,y,2.72),(1.78,y,2.72)],.046,"turned")
         b.box((1.72,y,1.79),(.17,.21,.15),"shell")
     b.box((1.60,.18,1.69),(.68,1.05,.10),"shell")
     b.box((2.16,.18,.59),(.73,1.00,.14),"dark")
     b.box((1.62,.18,.54),(.72,.45,.08),"base")
     b.finish()
+    junction=Mesh("Two_Inlets_One_Deposition_Header",gas)
+    junction.drum((1.81,.18,2.72),.086,.64,"turned",Y,bore=.043)
+    junction.box((1.81,.18,2.72),(.19,.19,.17),"dark",.013)
+    for y in (-.09,.46):
+        fitting(junction,(1.81,y,2.72),X,.085)
+    junction.tube([(1.75,.18,2.72),(1.47,.18,2.72)],.057,"turned")
+    fitting(junction,(1.52,.18,2.72),X,.090)
+    junction.finish()
 
 
 def microinverter(parent):
@@ -518,13 +562,13 @@ def microinverter(parent):
         x = -1.16 + i * .136
         case.box((x, 0, .012), (.038, 1.54, .05), "dark", .004)
     for x in (-1.31, 1.31):
-        case.box((x, 0, .275), (.085, 1.68, .25), "shell", .015)
+        case.box((x, 0, .310), (.085, 1.68, .32), "shell", .015)
         for y in (-.58, .58):
             case.box((x * 1.075, y, .11), (.31, .28, .085), "turned", .015)
             case.drum((x * 1.12, y, .16), .048, .012, "black", n=20)
             case.drum((x * 1.12, y, .162), .028, .014, "turned", n=16)
     for y in (-.81, .81):
-        case.box((0, y, .275), (2.62, .085, .25), "shell", .015)
+        case.box((0, y, .310), (2.62, .085, .32), "shell", .015)
     for y in (-.54, -.18, .18, .54):
         case.drum((-1.44, y, .265), .076, .28, "black", X, n=24)
         case.drum((-1.36, y, .265), .092, .055, "dark", X, n=6)
@@ -581,13 +625,16 @@ def microinverter(parent):
     group("Inverter_Board_View", parent, offset=(.05,-.06,.43), pin=(0,0,0))
 
     # Gasketed cover with two banks of 19 cooling ribs and six fasteners.
-    g = group("Inverter_Gasketed_Lid", parent, travel=(0, 0, .98), inspection=(0, 0, 1.49))
+    g = group("Inverter_Gasketed_Lid", parent, offset=(0,0,.06),
+              travel=(0, 0, .98), inspection=(0, 0, 1.49))
     b = Mesh("Weathersealed_Finned_Cover", g)
     b.box((0, 0, .485), (2.72, 1.72, .095), "shell", .022)
+    gasket = Mesh("Inverter_Perimeter_Gasket",g)
     for y in (-.79, .79):
-        b.box((0, y, .422), (2.52, .042, .028), "black", .006)
+        gasket.box((0, y, .422), (2.52, .042, .028), "black", .006)
     for x in (-1.27, 1.27):
-        b.box((x, 0, .422), (.042, 1.54, .028), "black", .006)
+        gasket.box((x, 0, .422), (.042, 1.54, .028), "black", .006)
+    gasket.finish()
     for j in range(19):
         y = -.70 + j * .078
         for sign in (-1, 1):
@@ -723,16 +770,16 @@ def crawler(parent):
         b.box((0, y, .36), (2.02, .075, .11), "shell", .010)
         side = 1 if y > 0 else -1
         for x in (-.78, 0.0, .78):
-            b.drum((x, y + side * .09, .24), .225, .17, "black", Y, n=48, rim=.035)
+            b.drum((x, y + side * .09, .23), .225, .17, "black", Y, n=48, rim=.035)
             for i in range(24):
                 angle = i * TAU / 24
                 b.drum((x + .218 * math.cos(angle), y + side * .09,
-                        .24 + .218 * math.sin(angle)), .012, .137, "base", Y, n=10)
-            b.drum((x, y + side * .185, .24), .142, .024, "turned", Y, n=64)
-            b.drum((x, y + side * .202, .24), .068, .020, "dark", Y, n=6)
+                        .23 + .218 * math.sin(angle)), .012, .137, "base", Y, n=10)
+            b.drum((x, y + side * .185, .23), .142, .024, "turned", Y, n=64)
+            b.drum((x, y + side * .202, .23), .068, .020, "dark", Y, n=6)
             for i in range(8):
                 ang = i * TAU / 8
-                b.drum((x + .10 * math.cos(ang), y + side * .198, .24 + .10 * math.sin(ang)), .016, .012, "turned", Y, n=6)
+                b.drum((x + .10 * math.cos(ang), y + side * .198, .23 + .10 * math.sin(ang)), .016, .012, "turned", Y, n=6)
     b.box((-.46, 0, .53), (.76, .72, .16), "dark", .014)
     for i in range(6):
         b.box((-.46, -.25 + i * .10, .615), (.62, .028, .018), "shell", .003)
@@ -819,7 +866,7 @@ def calibration(parent):
         pivot = group(("Reference_Needle_Pivot", "Field_Needle_Pivot")[i],
                       g, offset=(x, -.037, .93))
         needle = Mesh(("Reference_Needle", "Field_Needle")[i], pivot)
-        needle.tube([(-.042, 0, -.03), (.076, 0, .142)], .009, "red", 10)
+        needle.tube([(-.042, 0, -.03), (.076, 0, .142)], .009, "teal" if i == 0 else "red", 10)
         needle.finish()
 
 
@@ -834,7 +881,7 @@ def warehouse(parent):
             b.box((x, y, .67), (.082, .082, 1.22), "base", .008)
             for j in range(6):
                 b.box((x, y - .046, .34 + j * .155), (.024, .008, .040), "turned", .002)
-    b.box((0, 0, .25), (2.42, 1.38, .052), "shell", .008)
+    b.box((0, 0, .268), (2.42, 1.38, .052), "shell", .008)
     b.box((0, -.685, .225), (2.44, .062, .095), "dark", .008)
     b.box((0, -.718, .225), (1.88, .008, .035), "turned", .002)
     for x in (-.68,.68):
@@ -873,10 +920,14 @@ def warehouse(parent):
         for k in range(12):
             width = .008 if k % 3 == 0 else .013
             b.box((x - .155 + k * .026, -.577, .44), (width, .005, .068), "black", .001)
-        for j, y in enumerate((-.22, .20)):
-            b.box((x, y, .58), (.66, .38, .40 - j * .06), "card", .010)
-            b.box((x, y, .79 - j * .03), (.11, .37, .012), "turned", .002)
         b.finish()
+        cartons = [(-.20,.18,.30,.29),(.19,.18,.31,.22),(-.02,-.24,.44,.25)] if i == 0 else [
+            (0,-.22,.66,.37),(0,.20,.66,.31)]
+        for j, (dx,y,width,height) in enumerate(cartons,1):
+            carton=Mesh(f"Warehouse_{'Count' if i == 0 else 'Stock'}_Carton_{j}",g)
+            carton.box((x+dx,y,.366+height/2),(width,.32,height),"card",.010)
+            carton.box((x+dx,y,.366+height),(.075,.30,.008),"turned",.002)
+            carton.finish()
 
 
 def bridge():

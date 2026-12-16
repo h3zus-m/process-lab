@@ -157,8 +157,9 @@ const followThrough = {
 };
 
 const bancoSeating = [
-  {part:'Banco_Radiator_Core', pivot:'Banco_Tube_Pivot', tilt:[.117,0], slideX:[-.14,0], timing:[.27,.95]},
-  {part:'Banco_Alignment_Fixture', slideY:[.29,0], timing:[0,.75]},
+  {part:'Banco_Radiator_Core', pivot:'Banco_Tube_Pivot', tilt:[.117,0], timing:[.26,.60]},
+  {part:'Banco_Alignment_Fixture', slideY:[.29,0], timing:[0,.62]},
+  {part:'Banco_Radiator_Core', pivot:'Banco_Tube_Pivot', slideX:[-.16,0], timing:[.66,.95]},
 ];
 const bancoJoint = {frameTarget:'Banco_Joint_View', frameSpan:1.65, marker:'Banco_Joint_View'};
 const holdMotion = (motion, index) => Array.isArray(motion)
@@ -181,7 +182,6 @@ const illustrativeMotion = {
   usc: [null,null,{part:'Warehouse_Stock_Bin', travel:[0,.54]}],
   larsen: [null,null,[
     {part:'Crawler_Optical_Carriage', pivot:'Optical_Head_Slide', travel:[-.30,.28]},
-    {part:'Crawler_Eddy_Current_Probe', travel:[-.30,.28]},
   ]],
 };
 
@@ -231,8 +231,8 @@ const phaseNotes = {
   larsen: {
     part: 'Crawler_Optical_Carriage', point: 'Optical inspection carriage', spread: 0,
     phases: ['A visual check can miss a shallow flaw','Scan the same position with two sensors','Compare early flags with known flaws'],
-    action: 'The optical head and second probe sweep together over the illustrated weld coupon. I helped align the two signals to the same location.',
-    detail: 'The carriage travel illustrates the inspection pass. The before figure comes from the case comparison, not a measurement of this model.',
+    action: 'The optical head traverses the rail across the weld while the second probe stays centered over the seam. On the project I helped align the readings by position along the weld.',
+    detail: 'The fixed coupon illustrates cross-seam sensor placement. The detection figures come from the case comparison.',
   },
   banco: {
     part: 'Banco_Radiator_Core', point: 'Tube-to-header joint', spread: 0,

@@ -49,13 +49,19 @@
         <div class="intro-actions">
           <button type="button" id="story-open" aria-haspopup="dialog">Open process film</button>
           <button type="button" id="compare-open" aria-haspopup="dialog">Compare 3 phases</button>
+          <a class="studio-gallery-link" href="./gallery.html">8K hardware gallery</a>
         </div>
       </div>
+      <nav class="station-map" aria-label="Explore this station">
+        <button type="button" data-jump="hardware"><svg class="icon" aria-hidden="true"><use href="#i-cube"/></svg><span><strong id="map-hardware"></strong><small id="map-hardware-detail"></small></span><span class="map-arrow" aria-hidden="true">↓</span></button>
+        <button type="button" data-jump="experiment"><svg class="icon" aria-hidden="true"><use id="map-experiment-icon" href="#i-pulse"/></svg><span><strong id="map-experiment"></strong><small id="map-experiment-detail"></small></span><span class="map-arrow" aria-hidden="true">↓</span></button>
+        <button type="button" data-jump="evidence"><svg class="icon" aria-hidden="true"><use href="#i-book"/></svg><span><strong id="map-evidence"></strong><small id="map-evidence-detail"></small></span><span class="map-arrow" aria-hidden="true">↓</span></button>
+      </nav>
       <div id="bridge-role-picker" hidden></div>
       <div class="bench-grid">
         <div class="hardware-column">
           <section class="viewer-card" id="viewer-card" aria-label="Hardware viewer">
-            <div class="viewer-head"><h2><svg class="icon" aria-hidden="true"><use href="#i-cube"/></svg><span id="assembly-title">Assembly view</span></h2>
+            <div class="viewer-head"><h2 tabindex="-1"><svg class="icon" aria-hidden="true"><use href="#i-cube"/></svg><span id="assembly-title">Assembly view</span></h2>
               <div class="viewer-tools"><button class="tool-icon" id="pins" aria-label="Show component labels" title="Show component labels" aria-pressed="true"><svg class="icon"><use href="#i-pin"/></svg></button>
               <button class="tool-icon" id="expand" aria-label="Enlarge assembly view" title="Enlarge assembly view" aria-pressed="false"><svg class="icon"><use href="#i-expand"/></svg></button></div>
             </div>
@@ -85,6 +91,7 @@
               </div>
               <div class="bridge-capture-actions">
                 <a id="bridge-studio" target="_blank" rel="noopener">Open studio still</a>
+                <a id="studio-full" target="_blank" rel="noopener">Open native 8K still</a>
                 <button id="bridge-closeup" type="button" aria-pressed="false" disabled>Frame selected part</button>
                 <label for="bridge-format">Live export format
                   <select id="bridge-format">
