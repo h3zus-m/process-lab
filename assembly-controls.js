@@ -1,11 +1,11 @@
 export const stations = {
   etch: {
     title: 'Plasma etch chamber', nav: 'Plasma etch', study: 'Fault detection', icon: 'pulse',
-    description: 'A gas valve can drift a little on each wafer. Replay the sensor readings to see when the chamber should stop.',
+    description: 'Chlorine removes material from a silicon disk called a wafer. If the valve feeds too much gas, when should the next wafer stay out?',
     map: {
-      hardware: ['Inspect the chamber', 'Trace chlorine from the flow controller to the wafer.'],
-      experiment: ['Run the drift replay', 'Step from the first affected wafer to the chamber hold.'],
-      evidence: ['Read the process charts', 'Check how early action changes the simulated loss.'],
+      hardware: ['Hardware', 'Trace chlorine from the flow controller to the wafer.'],
+      experiment: ['Drift replay', 'Step from the first affected wafer to the chamber hold.'],
+      evidence: ['Evidence', 'Check how early action changes the simulated loss.'],
     },
     asset: 'etch-chamber-fdc', defaultPart: 'Cl2_MFC_Valve',
     parts: [
@@ -22,9 +22,9 @@ export const stations = {
     title: 'Thin-film deposition', nav: 'Thin-film deposition', study: 'Recipe optimization', icon: 'layers',
     description: 'Grow an insulating layer on silicon, like glazing a plate. Adjust five settings and watch what happens to all four quality targets.',
     map: {
-      hardware: ['Inspect the deposition chamber', 'Follow the gas mixture to the heated wafer.'],
-      experiment: ['Tune the recipe', 'Adjust five settings and check all four film targets.'],
-      evidence: ['Read the experiment charts', 'See the trade-off between an even coating and other targets.'],
+      hardware: ['Hardware', 'Follow the gas mixture to the heated wafer.'],
+      experiment: ['Recipe lab', 'Adjust five settings and check all four film targets.'],
+      evidence: ['Evidence', 'See the trade-off between an even coating and other targets.'],
     },
     asset: 'pecvd-chamber-doe', defaultPart: 'Wafer_Film',
     parts: [
@@ -42,9 +42,9 @@ export const stations = {
     title: 'Cross-industry bridge', nav: 'Industry bridge', study: 'Transferable controls', icon: 'bridge',
     description: 'Explore five engineering projects and see how each one applies to controlling a wafer factory.',
     map: {
-      hardware: ['Inspect the assembly', 'See where the physical check happens.'],
-      experiment: ['Choose a work case', 'Switch among five projects and their hardware.'],
-      evidence: ['Check ownership and evidence', 'See who did what and where the results came from.'],
+      hardware: ['Hardware', 'See where the physical check happens.'],
+      experiment: ['Case studies', 'Switch among five projects and their hardware.'],
+      evidence: ['Ownership', 'See who did what and where the results came from.'],
     },
     asset: 'bridge-hardware', defaultPart: 'Generac_PM820',
     parts: [
@@ -66,11 +66,3 @@ export const roleGroups = {
 export const views = {
   iso: [0.66, 0.43, 1], front: [0, 0, 1], top: [0, 1, 0.0001],
 };
-
-export const tourSteps = [
-  ['etch', 'Read the chamber', 'Start with the chlorine valve. When it admits extra gas, the etch can change across successive wafers.'],
-  ['etch', 'Replay the drift', 'Watch the small changes accumulate. A detector warning and the chamber hold occur on different wafers.', 'runExcursion'],
-  ['etch', 'Try real factory data', 'A detector trained on older wafers can flag healthy later ones. Compare the time periods used to score each method.', 'selectBenchmark'],
-  ['deposition', 'Change the recipe', 'Compare the starting recipe with the optimized one. Check all four quality targets before accepting the setting.', 'applyGolden'],
-  ['bridge', 'Trace a physical check', 'Inspect the brazing fixture. Guide pins keep a radiator tube aligned before heat seals it into place.', 'banco'],
-];

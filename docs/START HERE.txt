@@ -1,0 +1,20 @@
+PROCESS LAB
+Harsh Nileshkumar Mistry
+
+1. Extract the entire compressed archive.
+2. Open the extracted Process Lab - January 4 folder.
+3. Open index.html in a desktop browser.
+4. Select Play all stations for the two-minute walkthrough or Play this station
+   for the study on screen.
+
+The walkthrough starts in plasma etch. It follows a drift warning and a chamber
+hold, then compares the same alarm cutoff on mixed and later factory records.
+It continues with thin-film deposition and ends with five industry cases.
+
+Pause to discuss a result. Use Back and Next to move through the steps. Close
+the player to explore the current station. Narration is optional and can extend
+playback while the browser voice finishes.
+
+The lab runs offline. External study links need an internet connection. Keep the
+files in the extracted folder together. Study overview.pdf covers the two
+semiconductor studies. Open the Industry bridge station for the five cases.

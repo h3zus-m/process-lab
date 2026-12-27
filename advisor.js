@@ -4,17 +4,17 @@ const library = [
   {
     id: "hold", question: "Why hold the chamber at wafer 8?",
     terms: ["hold", "interlock", "containment", "scrap", "cost", "192", "441600", "dispatch", "ocap", "wafer 8", "out of control action plan"],
-    text: "A hold stops the next wafer entering a suspect chamber, like closing a faulty checkout lane. I modeled an out-of-control action plan using the moving-average or multivariate alarm. Its first signal was on affected wafer 8. At $2,300 per wafer, protecting 192 of 200 wafers avoided $441,600 of modeled scrap. Detection fell from 18.5 to 0.7 hours. Direct containment fell from 38.0 to 11.2 hours, while the end-to-end cycle including downstream queues fell from 178.0 to 151.2 hours.",
+    text: "A hold stops the next wafer entering a suspect chamber, like closing a faulty checkout lane. I modeled an out-of-control action plan using the moving-average or multivariate alarm. Its first signal was on affected wafer 8. At $2,300 per wafer, protecting 192 of 200 wafers avoided $441,600 of modeled scrap, before the cost of false holds. The signal came 8.4 minutes into the trace. Modeled dispatch detection fell from 18.5 to 0.7 hours. Direct containment fell from 38.0 to 11.2 hours, while the end-to-end cycle including downstream queues fell from 178.0 to 151.2 hours.",
     link: evidenceLinks.etch + "/blob/main/simulator/containment_analysis.py", source: "Chamber containment model",
   }, {
     id: "drift", question: "Which detector caught the gas drift first?",
-    terms: ["first detector", "catch drift", "cusum", "ewma", "shewhart", "drift", "slow leak", "six", "delay", "gas flow", "exc 003", "cumulative sum"],
+    terms: ["first detector", "catch drift", "cusum", "ewma", "shewhart", "drift", "slow leak", "six", "delay", "gas flow", "warning", "exc 003", "cumulative sum"],
     text: "A drifting gas valve can add a little extra chlorine on every wafer. I compared the readings to the first 250 healthy wafers. The cumulative sum added small excesses like tallying overcharges. It first tripped with six wafers of delay (affected wafer 7). The exponentially weighted moving average needed seven wafers of delay, and the single-reading Shewhart chart needed 13. I measured 97% recall for the cumulative sum, meaning it flagged 194 of the 200 affected wafers in this simulation.",
     link: evidenceLinks.etch + "/blob/main/simulator/spc_anomaly_engine.py", source: "Detector logic and definitions",
   }, {
     id: "reset", question: "Why reset detector memory after a repair?",
     terms: ["reset", "maintenance", "repair", "pm", "memory", "2 15", "qualification"],
-    text: "A moving average remembers yesterday's readings, much like a thermostat reacts slowly to an open window. After the simulated repair, old drift remained in the detector's memory. I modeled resetting the exponentially weighted moving average at the known end of the injected fault. The share of healthy wafers that triggered false alarms fell from 2.15% to 0.00%. On a physical tool I would tie a reset to a documented repair and successful qualification.",
+    text: "A moving average remembers yesterday's readings, much like a thermostat reacts slowly to an open window. After the simulated repair, old drift remained in the detector's memory. I modeled resetting the exponentially weighted moving average at the known end of the injected fault. The share of healthy wafers that triggered false alarms fell from 2.15% to 0.00%. The separate rule that combines this average with a check across sensors still flagged 15 of 650 healthy records. On a physical tool I would tie a reset to a documented repair and successful qualification.",
     link: evidenceLinks.etch + "/blob/main/simulator/spc_anomaly_engine.py", source: "Simulated maintenance reset",
   }, {
     id: "benchmark", question: "What failed on the real factory data?",
@@ -29,7 +29,7 @@ const library = [
   }, {
     id: "golden", question: "What makes the golden recipe more repeatable?",
     terms: ["golden", "recipe", "slsqp", "solver", "variance", "repeatable", "yield", "cpk", "capability", "monte carlo", "robustness", "spread"],
-    text: "An even coating should stay even when a dial wobbles. I used sequential least squares programming to seek a flat operating region and protect four film limits. I then applied identical disturbances to 20,000 simulated wafers at each recipe. The squared spread in non-uniformity fell 16.0%, from 0.05208 to 0.04373 squared percentage points. The one-sided process capability index, a measure of clearance to the failure limit, rose from 0.51 to 2.96. The fraction meeting all four specifications on the first pass rose from 93.66% to 99.64%.",
+    text: "An even coating should stay even when a dial wobbles. I used sequential least squares programming to seek a flat operating region and protect four film limits. I then applied identical disturbances to 20,000 simulated wafers at each recipe. The squared spread in non-uniformity fell 16.0%, from 0.05208 to 0.04373 squared percentage points. The one-sided process capability index, a measure of clearance to the failure limit, rose from 0.51 to 2.96. The fraction meeting all four specifications on the first pass rose from 93.66% to a reported 99.64%. The exact second count is 19,929 of 20,000. In 1,801 trials the settings left the experimental range. I would confirm the recipe on physical wafers.",
     link: evidenceLinks.deposition + "/blob/main/03_robust_solver_fmea.py", source: "Optimization and repeatability study",
   }, {
     id: "interaction", question: "Why check gas ratio when the film is already flat?",
@@ -50,7 +50,7 @@ const library = [
       vindeep: ["calibration", "gauge", "milestone"],
       usc: ["warehouse", "inventory", "picking", "distribution", "bookstore"],
     }[role.id])],
-    text: `${role.situation} ${role.action} Ownership: ${role.ownership} Result: ${role.result} Semiconductor equivalents: R2R/SPC: ${role.pillars.r2r} FDC: ${role.pillars.fdc} IoT/MES: ${role.pillars.iot}`,
+    text: `${role.situation} ${role.action} ${role.ownership} ${role.result} ${role.equivalent}`,
     source: `${role.name} case in the cross-industry translator`,
   })),
 ];

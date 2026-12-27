@@ -12,8 +12,8 @@ export const projectFigures = {
   etch: [
     figure('etch','spc_control_charts.png','simulator/plots','Simulated flow vs. its stable range','Follow the chlorine flow from left to right. Dashed limits describe how the healthy process normally behaves. They are alarm limits, separate from product specifications.'),
     figure('etch','ewma_microdrift_comparison.png','simulator/plots','Small drift adds up','This separate small-drift example shows how the moving average gives newer readings more weight. Like noticing a room gradually warming, it can react before a single large jump.'),
-    figure('etch','containment_scrap_reduction.png','simulator/plots','Acting earlier reduced simulated loss','The containment comparison uses the same simulated fault. The chamber hold at affected wafer 8 protected 192 of the 200 exposed wafers under the model assumptions.'),
-    figure('etch','secom_smart_fdc_results.png','plots','A separate test on public factory data','The figure shows pooled held-out predictions. On the separate later time block, the fixed 0.45 score threshold flagged two of 463 passing wafers and caught none of 26 failures.'),
+    figure('etch','containment_scrap_reduction.png','simulator/plots','Acting earlier reduced simulated loss','The containment comparison uses the same simulated fault. The chamber hold at affected wafer 8 protected 192 of the 200 wafers at risk under the model assumptions.'),
+    figure('etch','secom_smart_fdc_results.png','plots','A separate test on public factory data','The blue curve and colored cutoff dots combine five test groups. The dashed orange curve uses later records only. At a cutoff of 0.45, two of 463 later passes were flagged and all 26 failures were missed. The red cross mixes time periods and is exploratory.'),
   ],
   deposition: [
     figure('deposition','anova_pareto_effects.png','plots','Power and pressure shaped the film','The leading bars show the largest estimated effects on how evenly the film coats one wafer. The left panel ranks effects on thickness unevenness. The right panel shows the gas ratio had the largest estimated effect on the optical reading.'),
@@ -34,7 +34,7 @@ const projects = {
       shot('Cl2_MFC_Valve','Chlorine flow controller','The chlorine flow starts to drift','Etching uses reactive gas to remove material. Like a tap that slowly opens on its own, the simulated chlorine valve fed extra gas over successive wafers. The exhaust could still keep pressure near target, even while gas flow changed.',.08,.20,0,0),
       shot('Pendulum_Throttle_Valve','Exhaust throttle','Separate a flow fault from normal scatter','The task was to catch a sustained change before exposing the rest of the run. Check the gas feed and exhaust together. Pressure alone can look stable because the exhaust adjusts to compensate.',.28,-.25,0,2),
       shot('Cl2_MFC_Valve','Drifting gas feed','Compare alarm rules on the same wafers','I replayed the same fault through three kinds of alarm. One watches each wafer by itself. Two remember small changes across wafers, like keeping a running total of repeated overcharges. The hold demonstration used the moving-average or combined-sensor alarm.',.38,.28,1,8),
-      shot('Wafer_300mm','Wafers still at risk','Hold the chamber at affected wafer eight','The simulated hold protected 192 of 200 exposed wafers. At the assumed US$2,300 per wafer, that is US$441,600 in modeled net scrap avoidance. The public-data alarm is shown separately because its later test missed all 26 observed failures.',.56,-.25,2,8),
+      shot('Wafer_300mm','Wafers still at risk','Hold the chamber at affected wafer eight','The simulated hold protected 192 of 200 wafers at risk. At the assumed US$2,300 per wafer, that is $441,600 in modeled scrap avoided before false-hold costs. The public-data alarm is shown separately because its later test missed all 26 observed failures.',.56,-.25,2,8),
     ],
   },
   deposition: {
@@ -114,7 +114,7 @@ const controls = {
 const followThrough = {
   etch: {
     before: 'Chlorine drift can accumulate while pressure still looks normal.',
-    after: 'A simulated hold at affected wafer 8 protected 192 of 200 exposed wafers.',
+    after: 'A simulated hold at affected wafer 8 protected 192 of 200 wafers at risk.',
     clip: shot('Cl2_MFC_Valve','Flow controller after service','Reset the detector after a verified repair','I would check the repaired flow controller against a trusted reading and run confirmation wafers. Reset the detector history only after the process settles. Then watch false holds and missed faults separately, like checking both unnecessary smoke alarms and alarms that fail to sound.',.25,.20,2,0),
     checks: ['After service | Check flow and run confirmation wafers','Before release | Verify the healthy baseline','During production | Review missed faults and false holds'],
   },

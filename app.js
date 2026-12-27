@@ -1,20 +1,55 @@
 import {createScene} from './scene-3d.js';
-import {stations, roleGroups, tourSteps} from './assembly-controls.js';
+import {stations, roleGroups} from './assembly-controls.js';
+import {mountTour} from './tour.js';
 import {renderStationPanel} from './station-panels.js';
 import {mountAdvisor} from './advisor.js';
 import {mountStories, addProjectFigures} from './story.js';
+import {firstWarning, holdWafer} from './models.js';
 
 const $ = id => document.getElementById(id);
 const setPressed = (element,state) => element.setAttribute('aria-pressed',String(state));
 const icon = name => `<svg class="icon" aria-hidden="true"><use href="#i-${name}"/></svg>`;
 const release = new URL(import.meta.url).search;
 let id = 'etch', panel, engine, usingStill = false, pins = true;
-let stillStatus = 'Studio still';
+let stillStatus = 'Studio still', graphicsInterrupted = false;
 let bridgeRole = 'generac', activeCapture = false, bridgePart = null;
-let tourIndex = -1, elapsed = 0, timer = 0, startedAt = 0;
-const voice = $('voice');
-const speechAvailable = Boolean(window.speechSynthesis && window.SpeechSynthesisUtterance);
-voice.disabled = !speechAvailable;
+let ready, resolveScene;
+let gasPosition = null, gasPlaying = false, gasRequested = false;
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
+function updateProcessView() {
+  const readout = $('process-readout');
+  const control = $('flow-motion');
+  const closed = Number($('explode').value) === 0;
+  const whole = $('bridge-closeup').getAttribute('aria-pressed') !== 'true';
+  const live = !usingStill && $('scene').querySelector('canvas')?.dataset.loaded === id;
+  const etching = id === 'etch' && gasPosition !== null;
+  const held = etching && gasPosition >= holdWafer;
+  const visible = live && closed && whole && etching && !held;
+  control.hidden = !visible || reduceMotion.matches || gasPlaying;
+  setPressed(control, gasRequested);
+  control.textContent = gasRequested ? 'Pause gas' : 'Animate gas';
+  engine?.setGas(etching ? gasPosition : null, gasRequested || gasPlaying);
+  readout.hidden = !etching && id !== 'deposition';
+  if (etching) {
+    const state = held ? 'Gas off · Chamber held after wafer ' + holdWafer :
+      gasPosition === firstWarning ? 'Warning · Gas still flowing' : 'Simulated chlorine feed';
+    readout.textContent = state + (visible ? ' · Lines illustrate gas paths through 118 openings.' :
+      held ? ' · The next wafer stays out.' : ' · Inspect the assembled view for the gas paths.');
+  }
+}
+$('flow-motion').onclick = () => { gasRequested = !gasRequested; updateProcessView(); };
+reduceMotion.addEventListener('change', updateProcessView);
+
+function updateStillLinks() {
+  const apart = Number($('explode').value) >= 50;
+  const pose = apart ? 'exploded' : 'assembled';
+  const study = id === 'bridge' ? bridgeRole : id;
+  const still = id === 'bridge' ? 'bridge-' + study + (apart ? '-exploded.jpg' : '-studio.jpg')
+    : stations[id].asset + (apart ? '-exploded.png' : '-closed.png');
+  $('bridge-studio').href = './artifacts-qa/' + still + release;
+  $('studio-full').href = './studio/' + study + '-' + pose + '-8k.jpg' + release;
+  $('studio-full').textContent = 'Full-size ' + pose + ' image';
+}
 
 function refreshStill() {
   const state = Number($('explode').value)>=50 ? 'exploded' : 'closed';
@@ -30,8 +65,10 @@ function refreshStill() {
     $('still').alt = stations[id].title+' in the '+state+' studio view';
   }
 }
-function displayMode(message, error) {
+function displayMode(message, error, contextLost = false) {
+  graphicsInterrupted = contextLost;
   usingStill = Boolean(error);
+  if (error || message==='Model ready') resolveScene?.();
   if (usingStill) stillStatus = message;
   $('view-status').textContent = message;
   $('viewer-card').classList.toggle('uses-still',usingStill);
@@ -46,16 +83,21 @@ function displayMode(message, error) {
   if (usingStill) {
     explode.value = fraction >= 50 ? '100' : '0';
     $('explode-value').value = explode.value+'%';
+    engine?.setExplosion(Number(explode.value)/100);
   }
+  updateProcessView();
+  updateStillLinks();
   updateCaptureButton();
   document.querySelectorAll('[data-view]').forEach(b => {b.disabled=usingStill;});
   if (usingStill) refreshStill();
+  $('stage').dispatchEvent(new Event('visualchange'));
 }
 $('still').addEventListener('error', () => {
   if (!usingStill) return;
   $('still').hidden = true;
   $('still-note').hidden = false;
   $('view-status').textContent = 'Assembly image unavailable';
+  $('stage').dispatchEvent(new Event('visualchange'));
 });
 function inspect(partId) {
   const item = stations[id].parts.find(([key]) => key===partId);
@@ -67,7 +109,10 @@ function inspect(partId) {
 function choosePart(partId) {
   if (id==='bridge') {
     const role = Object.keys(roleGroups).find(key=>roleGroups[key]===partId);
-    if (role) panel?.selectRole(role);
+    if (role && role!==bridgeRole) panel?.selectRole(role);
+    const part = Array.from($('bridge-part-picker').querySelectorAll('[data-subpart]'))
+      .find(button => button.dataset.subpart === partId);
+    if (part?.getAttribute('aria-pressed') === 'false') part.click();
   } else inspect(partId);
 }
 try {
@@ -85,9 +130,9 @@ for (const [key,station] of Object.entries(stations)) {
   button.className = 'station-link';
   button.innerHTML = icon(station.icon)+'<span>'+station.nav+'</span>';
   button.addEventListener('click',() => {
-    pauseTour();
+    closeTour();
     if (id!==key) {
-      history.pushState(null,'','#'+key);
+      history.pushState(null,'',stationAddress(key));
       openStation(key);
       window.scrollTo(0,0);
       $('station-title').focus({preventScroll:true});
@@ -100,6 +145,13 @@ function resetView() {
   $('explode-value').value = '0%';
   setPressed($('bridge-closeup'),false);
   document.querySelectorAll('[data-view]').forEach(b=>setPressed(b,b.dataset.view==='iso'));
+}
+function stationAddress(station, role) {
+  const url = new URL(location.href);
+  url.hash = station;
+  url.searchParams.delete('case');
+  if (station === 'bridge' && role) url.searchParams.set('case', role);
+  return url;
 }
 document.querySelector('.station-map').addEventListener('click', event => {
   const jump = event.target.closest('[data-jump]')?.dataset.jump;
@@ -120,22 +172,21 @@ function openStation(next,writeHash=false) {
   if ($('story-dialog').open) $('story-dialog').close();
   panel?.destroy?.();
   id = next;
+  gasPosition = null;
+  gasPlaying = gasRequested = false;
+  const initialRole = new URLSearchParams(location.search).get('case');
   const item = stations[id];
   $('workspace').dataset.station = id;
   const rolePicker = $('bridge-role-picker');
   const partPicker = $('bridge-part-picker');
   $('bridge-save-status').textContent = '';
-  if (id!=='bridge') {
-    $('bridge-studio').href = './artifacts-qa/'+item.asset+'-closed.png'+release;
-    $('studio-full').href = './studio/'+id+'-assembled-8k.jpg'+release;
-  }
   for (const picker of [rolePicker, partPicker]) {
     picker.hidden = id !== 'bridge';
     picker.replaceChildren();
   }
   $('assembly-title').textContent = 'Assembly view';
   $('station-panel').setAttribute('aria-label', id === 'bridge' ? 'Engineering case study' : 'Station experiments');
-  if (writeHash) history.replaceState(null,'','#'+next);
+  if (writeHash) history.replaceState(null,'',stationAddress(next));
   $('station-title').textContent = item.title;
   $('station-description').textContent = item.description;
   for (const [key, [heading, description]] of Object.entries(item.map)) {
@@ -160,12 +211,14 @@ function openStation(next,writeHash=false) {
     return group;
   }));
   resetView();
+  updateStillLinks();
+  ready = new Promise(resolve=>{ resolveScene=resolve; });
   if (engine) engine.show(id);
   else displayMode('Studio still',true);
   inspect(item.defaultPart);
   $('station-panel').replaceChildren();
   panel = renderStationPanel(id,$('station-panel'),{
-    rolePicker, partPicker,
+    rolePicker, partPicker, initialRole,
     focusPart:inspect,
     focusSubpart(name){
       bridgePart = name;
@@ -179,24 +232,31 @@ function openStation(next,writeHash=false) {
       $('explode-value').value = $('explode').value+'%';
       engine?.setExplosion(spread);
       bridgeRole = role;
-      $('bridge-studio').href = './artifacts-qa/bridge-'+role+'-studio.jpg'+release;
-      $('studio-full').href = './studio/'+role+'-assembled-8k.jpg'+release;
+      updateStillLinks();
+      history.replaceState(null,'',stationAddress('bridge',role));
       $('bridge-save-status').textContent = '';
       engine?.setRole(role);
       inspect(roleGroups[role]);
       $('assembly-title').textContent = label;
       if (usingStill) refreshStill();
     },
-    setRecipe(recipe,responses){engine?.setRecipe(recipe,responses);},
+    setRecipe(recipe,responses){
+      engine?.setRecipe(recipe,responses);
+      $('process-readout').textContent = 'Predicted unevenness · ' + responses.nu.toFixed(2) +
+        '% across one wafer. Color and surface height exaggerate the difference.';
+    },
+    setTrace(wafer,playing) {
+      gasPosition = wafer;
+      gasPlaying = playing;
+      if (wafer === null || wafer >= holdWafer) gasRequested = false;
+      updateProcessView();
+    },
     setExcursion(active, parts, primaryPart){
       engine?.setExcursion(active, parts);
       if (active) inspect(primaryPart || 'Cl2_MFC_Valve');
     },
   });
-  if (id==='bridge') {
-    const role=new URLSearchParams(location.search).get('case');
-    if (Object.hasOwn(roleGroups,role)) panel.selectRole(role);
-  }
+  updateProcessView();
   addProjectFigures(id,$('station-panel'));
 }
 function updateCaptureButton() {
@@ -210,6 +270,7 @@ $('bridge-closeup').addEventListener('click', () => {
   const enabled = $('bridge-closeup').getAttribute('aria-pressed') !== 'true';
   setPressed($('bridge-closeup'),enabled);
   engine?.setCloseUp(enabled);
+  updateProcessView();
 });
 $('bridge-save').addEventListener('click', async () => {
   const station = id;
@@ -239,6 +300,8 @@ $('part').addEventListener('change',e => choosePart(e.target.value));
 $('explode').addEventListener('input',e => {
   $('explode-value').value = e.target.value+'%';
   engine?.setExplosion(Number(e.target.value)/100);
+  updateStillLinks();
+  updateProcessView();
   if (usingStill) refreshStill();
 });
 document.querySelectorAll('[data-view]').forEach(button => button.addEventListener('click',() => {
@@ -265,8 +328,7 @@ document.addEventListener('keydown',event => {
 });
 mountAdvisor($('advisor-body'));
 $('advisor-open').onclick = () => {
-  pauseTour();
-  $('tour-dialog').close();
+  closeTour();
   $('advisor-dialog').showModal();
   $('advisor-body').querySelector('input')?.focus();
 };
@@ -284,81 +346,47 @@ $('advisor-dialog').addEventListener('click',e=>{if(e.target===$('advisor-dialog
   if (e.clientX<rect.left || e.clientX>rect.right || e.clientY<rect.top || e.clientY>rect.bottom) e.target.close();
 }});
 
-function narrate(text) {
-  if (!speechAvailable) return;
-  speechSynthesis.cancel();
-  if (voice.checked && text) speechSynthesis.speak(new SpeechSynthesisUtterance(text));
-}
-function paintClock() {
-  $('tour-time').value = elapsed;
-  $('tour-clock').value = Math.floor(elapsed)+' / 90 seconds';
-  $('tour-toggle').textContent = timer ? 'Pause' : elapsed>=90 ? 'Replay tour' : elapsed<=0 ? 'Start tour' : 'Resume';
-  $('tour-next').disabled = tourIndex>=tourSteps.length-1;
-}
-function pauseTour() {
-  if (timer) {
-    elapsed = Math.min(90,(performance.now()-startedAt)/1000);
-    clearInterval(timer);
-    timer = 0;
-  }
-  narrate('');
-  paintClock();
-}
-function enterStep(index) {
-  tourIndex = index;
-  const [key,heading,text,action] = tourSteps[index];
-  if (key!==id || index===0) openStation(key,true);
-  if (action==='banco') panel.selectRole('banco');
-  else if (action) panel[action]();
-  $('tour-step').textContent = 'Step '+(index+1)+' of '+tourSteps.length;
-  $('tour-heading').textContent = heading;
-  $('tour-description').textContent = text;
-  narrate(text);
-  paintClock();
-}
-function tick() {
-  elapsed = Math.min(90,(performance.now()-startedAt)/1000);
-  const index = Math.min(tourSteps.length-1,Math.floor(elapsed/18));
-  if (index!==tourIndex) enterStep(index);
-  if (elapsed>=90) {
-    pauseTour();
-    $('tour-step').textContent = 'Tour complete';
-  }
-  paintClock();
-}
-$('tour-open').onclick = () => {
-  const dialog = $('tour-dialog');
-  if (dialog.open) dialog.close(); else dialog.show();
-};
-$('tour-toggle').onclick = () => {
-  if (timer) {pauseTour();return;}
-  if (elapsed>=90) {elapsed=0;tourIndex=-1;}
-  startedAt = performance.now()-elapsed*1000;
-  timer = window.setInterval(tick,200);
-  tick();
-};
-$('tour-next').onclick = () => {
-  pauseTour();
-  const index = Math.min(tourIndex+1,tourSteps.length-1);
-  elapsed = index*18;
-  enterStep(index);
-};
-$('tour-reset').onclick = () => {
-  pauseTour();
-  elapsed = 0;
-  tourIndex = -1;
-  $('tour-step').textContent='90-second walkthrough';
-  $('tour-heading').textContent='Explore the three stations';
-  $('tour-description').textContent='Start the timed tour or step through at your own pace.';
-  voice.checked=false;
-  openStation('etch',true);
-  paintClock();
-};
-$('tour-dialog').addEventListener('close',pauseTour);
-voice.addEventListener('change',()=>narrate(tourIndex<0?'':tourSteps[tourIndex][2]));
+const closeTour = mountTour({
+  current:()=>id, panel:()=>panel, still:()=>usingStill, inspect,
+  graphicsInterrupted:()=>graphicsInterrupted,
+  activate(key,reload) {
+    if (key!==id || reload) openStation(key,true);
+    engine?.setPins(true);
+    return ready;
+  },
+  pose(fraction) {
+    if (usingStill) {
+      const value = fraction>=.5?'100':'0';
+      if ($('explode').value!==value) {
+        $('explode').value=value;
+        refreshStill();
+      }
+      return;
+    }
+    return engine?.setSequence(fraction);
+  },
+  flow(active) {
+    gasRequested=active;
+    updateProcessView();
+  },
+  release() {
+    engine?.setSequence(null);
+    engine?.setPins(pins);
+    $('explode').value='0';
+    $('explode-value').value='0%';
+    engine?.setExplosion(0);
+    if (usingStill) refreshStill();
+    updateProcessView();
+    updateStillLinks();
+  },
+});
 function route() {
+  closeTour();
   const key = location.hash.slice(1);
-  openStation(Object.hasOwn(stations,key)?key:'etch');
+  const station = Object.hasOwn(stations,key)?key:'etch';
+  const selectedRole = new URLSearchParams(location.search).get('case');
+  if (panel && station===id && (station!=='bridge' || selectedRole===bridgeRole)) return;
+  openStation(station);
 }
 document.querySelector('.skip').addEventListener('click',event => {
   event.preventDefault();
@@ -370,7 +398,8 @@ mountStories({
     station:id, role:bridgeRole,
     still:() => $('bridge-studio').href,
   }),
-  onOpen() { pauseTour(); $('tour-dialog').close(); },
+  onOpen() { closeTour(); panel?.pauseReplay?.(); },
 });
+window.addEventListener('popstate',route);
 window.addEventListener('hashchange',route);
 route();

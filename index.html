@@ -9,6 +9,7 @@
   <link rel="icon" href="./favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="./styles.css">
   <link rel="stylesheet" href="./panels.css">
+  <link rel="stylesheet" href="./lab.css">
   <script type="module" src="./app.js"></script>
 </head>
 <body>
@@ -29,27 +30,24 @@
   <a class="skip" href="#station-title">Skip to station</a>
   <header class="topbar">
     <div class="identity"><svg class="brand-icon"><use href="#i-brand"/></svg><span>Process Lab</span></div>
-    <span class="app-title">Semiconductor engineering workbench</span>
-    <button class="tour-trigger" id="tour-open" aria-haspopup="dialog"><svg class="icon"><use href="#i-play"/></svg> Guided tour</button>
+    <span class="app-title">Harsh Nileshkumar Mistry</span>
+    <nav id="stations" aria-label="Engineering stations"></nav>
+    <div class="lab-tools">
+      <button id="advisor-open" aria-haspopup="dialog" aria-label="Evidence advisor"><svg class="icon"><use href="#i-help"/></svg><span>Evidence advisor</span></button>
+      <button class="tour-trigger" id="tour-open" aria-haspopup="dialog"><svg class="icon"><use href="#i-play"/></svg> Play all stations</button>
+    </div>
   </header>
   <div class="shell">
-    <aside class="sidebar">
-      <div class="side-label">Stations</div>
-      <nav id="stations" aria-label="Engineering stations"></nav>
-      <div class="side-tools"><div class="side-label">Reference</div>
-        <button id="advisor-open" aria-haspopup="dialog"><svg class="icon"><use href="#i-help"/></svg>Evidence advisor</button>
-      </div>
-      <div class="author"><span class="monogram" aria-hidden="true">HM</span><span>Harsh Nileshkumar Mistry<small>Engineering portfolio</small></span></div>
-    </aside>
     <main class="workspace" id="workspace">
       <div class="intro">
         <div class="station-kicker"><span id="station-number"></span><i></i><span id="station-study"></span></div>
         <h1 id="station-title" tabindex="-1"></h1>
         <p id="station-description"></p>
         <div class="intro-actions">
-          <button type="button" id="story-open" aria-haspopup="dialog">Open process film</button>
-          <button type="button" id="compare-open" aria-haspopup="dialog">Compare 3 phases</button>
-          <a class="studio-gallery-link" href="./gallery.html">8K hardware gallery</a>
+          <button type="button" id="station-play" aria-haspopup="dialog"><svg class="icon" aria-hidden="true"><use href="#i-play"/></svg>Play this station</button>
+          <button type="button" id="story-open" aria-haspopup="dialog"><svg class="icon" aria-hidden="true"><use href="#i-play"/></svg>Process film</button>
+          <button type="button" id="compare-open" aria-haspopup="dialog">Compare phases</button>
+          <a class="studio-gallery-link" href="./gallery.html">Hardware gallery <svg class="icon" aria-hidden="true"><use href="#i-out"/></svg></a>
         </div>
       </div>
       <nav class="station-map" aria-label="Explore this station">
@@ -71,12 +69,14 @@
               <p id="still-note" hidden>The assembly image is unavailable. Use the component descriptions and station data below.</p>
               <div class="view-status"><i></i><span id="view-status" role="status">Loading assembly</span></div>
               <div class="view-choices" role="group" aria-label="Camera angle">
-                <button data-view="iso" aria-pressed="true" aria-label="Iso, isometric view" title="Isometric view">Iso</button>
+                <button data-view="iso" aria-pressed="true" aria-label="Isometric view" title="Look from an upper corner">Angled</button>
                 <button data-view="front" aria-pressed="false">Front</button>
                 <button data-view="top" aria-pressed="false">Top</button>
               </div>
               <span class="orbit-tip"><svg class="icon"><use href="#i-orbit"/></svg> Drag to orbit</span>
+              <button id="flow-motion" hidden aria-pressed="false">Animate gas</button>
             </div>
+            <div id="process-readout" hidden></div>
             <div class="explode-bar">
               <label for="explode"><svg class="icon"><use href="#i-layers"/></svg> Explode assembly</label>
               <input type="range" id="explode" min="0" max="100" step="1" value="0"><output for="explode" id="explode-value">0%</output>
@@ -146,11 +146,36 @@
     <div class="dialog-head"><h2 id="advisor-title">Evidence advisor</h2><button class="dialog-close" aria-label="Close evidence advisor" autofocus>&times;</button></div><div id="advisor-body"></div>
   </dialog>
   <dialog id="tour-dialog" aria-labelledby="tour-title">
-    <div class="dialog-head"><h2 id="tour-title">Guided tour</h2><button class="dialog-close" aria-label="Close tour controls">&times;</button></div>
-    <div class="tour-body"><span class="side-label" id="tour-step">90-second walkthrough</span><h3 id="tour-heading">Explore the three stations</h3><p id="tour-description">Follow one drift alarm, compare two film recipes, and inspect a real-world fixture. Start the timed tour or step through at your own pace.</p>
-      <div class="tour-progress"><progress id="tour-time" value="0" max="90" aria-label="Guided tour progress"></progress><output id="tour-clock">0 / 90 seconds</output></div>
-      <div class="tour-actions"><button id="tour-toggle" class="primary">Start tour</button><button id="tour-next">Next step</button><button id="tour-reset">Reset</button></div>
-      <label class="voice"><input type="checkbox" id="voice"> Read steps aloud</label>
+    <header class="show-head">
+      <h2 id="tour-title">Process Lab</h2><span id="tour-step"></span>
+      <button class="dialog-close" aria-label="Close demonstration" title="Close demonstration">&times;</button>
+    </header>
+    <div class="show-main">
+      <div class="show-visual">
+        <div id="tour-stage"></div>
+        <div id="tour-part"></div>
+      </div>
+      <section class="show-copy" tabindex="0" aria-labelledby="tour-heading">
+        <div id="tour-source"></div>
+        <h3 id="tour-heading"></h3>
+        <p id="tour-description"></p>
+        <div id="tour-result"></div>
+        <p id="tour-note"></p>
+        <button id="tour-retry" hidden>Retry this step</button>
+      </section>
+    </div>
+    <span class="tour-announcement" role="status" aria-atomic="true"></span>
+    <div id="tour-time" aria-hidden="true"></div>
+    <div class="show-controls">
+      <div class="show-transport">
+        <button id="tour-prev" aria-label="Previous step" title="Previous step">Back</button>
+        <button id="tour-toggle" class="primary" autofocus>Pause</button>
+        <button id="tour-next" aria-label="Next step" title="Next step">Next</button>
+        <button id="tour-reset" title="Return to the beginning and pause">Reset</button>
+      </div>
+      <span id="tour-clock" aria-live="off"></span>
+      <label class="voice" title="Read steps aloud"><input type="checkbox" id="voice"> Narrate</label>
+      <select id="tour-speed" aria-label="Playback speed"><option value="0.75">0.75×</option><option value="1" selected>1×</option><option value="1.5">1.5×</option><option value="2">2×</option></select>
     </div>
   </dialog>
   <noscript>Enable JavaScript to explore the chambers and read the project evidence.</noscript>

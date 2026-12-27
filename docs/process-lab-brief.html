@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Process Lab | Harsh Nileshkumar Mistry</title>
+<style>
+@font-face{font-family:Inter;src:url(../fonts/InterVariable.woff2)}
+@page{size:letter;margin:0}
+*{box-sizing:border-box}
+body{font:13.5px/1.42 Inter,Arial,sans-serif;color:#152e3e;margin:0 auto;width:816px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+h1,h2,p{margin:0}
+header,footer,.eyebrow,.numbers{display:flex;justify-content:space-between;align-items:center}
+header{padding:26px 42px 20px;background:#0d2434;color:white;font-size:15px}
+header b{font-size:24px;letter-spacing:-.8px}
+header b:before{content:"";display:inline-block;width:16px;height:16px;transform:rotate(45deg);background:#61d8c8;margin-right:14px}
+main{padding:22px 42px 0}
+h1{font-size:34px;letter-spacing:-1.45px;line-height:1.15;margin-bottom:12px}
+.lead{font-size:15px;color:#3a5562;margin-bottom:16px}
+.study{border-top:1px solid #c9d8dd;padding:14px 0}
+.eyebrow{font-size:11px;font-weight:710;letter-spacing:1.25px;color:#006a66;margin-bottom:8px;text-transform:uppercase}
+h2{font-size:21px;line-height:1.26;letter-spacing:-.55px;margin-bottom:8px}
+.split{display:grid;grid-template-columns:1fr 254px;align-items:center;gap:22px}
+img{width:100%;display:block;border-radius:6px}
+.numbers{background:#eff6f6;padding:11px 17px;gap:12px;margin-top:10px;border-radius:5px}
+.numbers div{flex:1;line-height:1.36;font-size:12px}
+.numbers b{font-size:22px;display:block;letter-spacing:-.5px;color:#006a66}
+.numbers div+div{border-left:1px solid #c1d6d5;padding-left:18px}
+.decision{margin-top:8px;font-size:12.7px;color:#344e5e}
+footer{border-top:1px solid #c9d8dd;padding:17px 0 0;font-size:12px;color:#476471}
+a{font-weight:640;color:#006a66;text-underline-offset:3px}
+</style>
+<header><b>Process Lab</b><span>Harsh Nileshkumar Mistry</span></header>
+<main>
+<h1>When should a wafer process stop?</h1>
+<p class="lead">I built a workbench to follow a sensor reading to a decision. It combines interactive chamber models, replayable alarms and a C++ simulator that runs directly in the browser.</p>
+<section class="study">
+  <div class="eyebrow">01 &nbsp; Plasma etch <span>Simulated chamber</span></div>
+  <div class="split"><div>
+    <h2>Separate the warning from the hold</h2>
+    <p>A valve gradually feeds too much chlorine as the chamber removes material from silicon disks called wafers. The running total of small excesses first warns on wafer 7. The rule I tested pauses the chamber when a weighted average or a check across sensors trips.</p>
+  </div><img src="../studio/etch-preview.jpg" alt="Cutaway of the plasma etch chamber"></div>
+  <div class="numbers"><div><b>Wafer 8</b>Moving average trips</div><div><b>192 of 200</b>Wafers kept out of the chamber</div><div><b>$441,600</b>Modeled scrap avoided</div></div>
+  <p class="decision">The estimate assumes a loss of $2,300 for each affected wafer. It excludes false-stop costs. After a simulated maintenance reset, the combined rule still flagged 15 of 650 healthy wafers.</p>
+</section>
+<section class="study">
+  <div class="eyebrow">02 &nbsp; Alarm validation <span>Public manufacturing records</span></div>
+  <h2>Would the same cutoff work on later records?</h2>
+  <p>At a score cutoff of 0.45, a group of decision trees caught 29 of 104 failures across five mixed test groups. I then trained on the first 1,078 records and tested on the last 489 in time order. The model flagged two passes and <b>missed all 26 later failures</b>.</p>
+  <p class="decision"><b>My decision</b> &nbsp;Keep automatic stops off. Investigate the change, tune on a separate period and retest on fresh records. A low false-alarm count alone can hide missed failures.</p>
+</section>
+<section class="study">
+  <div class="eyebrow">03 &nbsp; Thin-film deposition <span>20,000 simulated wafers per recipe</span></div>
+  <h2>Test a coating recipe against small changes</h2>
+  <p>A coating can look even and still have the wrong optical properties. I tested thickness uniformity, growth rate, stress and how much the film slows light. Every recipe faced the same disturbances.</p>
+  <div class="numbers"><div><b>18,732</b>Baseline passes</div><div><b>19,929</b>Optimized recipe passes</div><div><b>15,873</b>Passes with a new gas mix</div></div>
+  <p class="decision">Changing only the gas mix passed all four exact checks, yet 4,127 trials failed the optical check. The optimized recipe went beyond the experimental range in 1,801 trials. I would verify it on physical wafers before release.</p>
+</section>
+<footer><b>Study sources</b><a href="https://github.com/h3zus-m/semiconductor-fdc-workbench">Chamber and alarm code</a><a href="https://archive.ics.uci.edu/dataset/179/secom">Public test records</a><a href="https://github.com/h3zus-m/thin-film-doe-yield-optimizer">Coating experiment</a></footer>
+</main>
+</html>

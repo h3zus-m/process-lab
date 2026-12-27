@@ -38,6 +38,16 @@ jobs:
           npm run build
           npm test
 
+      - name: Test unattended playback in Chrome
+        timeout-minutes: 12
+        run: |
+          npm install --no-save --package-lock=false --ignore-scripts playwright@1.65.1
+          node server.mjs &
+          server_pid=$!
+          trap 'kill "$server_pid"' EXIT
+          curl --fail --retry 8 --retry-connrefused --retry-delay 1 http://127.0.0.1:5175/health
+          node tests/autoplay.mjs
+
       - name: Setup GitHub Pages
         uses: actions/configure-pages@v5
 

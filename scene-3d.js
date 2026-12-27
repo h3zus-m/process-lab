@@ -1,18 +1,115 @@
 import * as THREE from './vendor/three.module.min.js';
 import {GLTFLoader} from './vendor/GLTFLoader.js';
 import {stations, views, roleGroups} from './assembly-controls.js';
+import {roles, firstWarning, holdWafer} from './models.js';
 
 const ns = 'http://www.w3.org/2000/svg';
 const vector = (values) => new THREE.Vector3(...values);
 const clamp = THREE.MathUtils.clamp;
 const release = new URL(import.meta.url).search;
-const bridgePinTargets = {
-  generac:'Inverter_Circuit_Carrier',
-  usc:'Warehouse_Count_Bin',
-  vindeep:'Instrument_Under_Test',
-  larsen:'Crawler_Optical_Carriage',
-  banco:'Banco_Radiator_Core',
+// Label endpoints are in each component's own coordinates so they travel with it.
+// Aim at a physical feature, such as a wheel hub, rather than empty space in a bounding box.
+const pinDetails = {
+  Inverter_Circuit_Carrier: {label:'Circuit board', point:[-.72,.453,.35]},
+  Diecast_Inverter_Enclosure: {label:'Housing', point:[.88,.31,.8525]},
+  Inverter_Gasketed_Lid: {label:'Finned cover', point:[.82,.64,.31]},
+  Warehouse_Count_Bin: {label:'Count bin', point:[-.56,.44,.5795]},
+  Warehouse_Stock_Bin: {label:'Fast-pick bin', point:[.56,.44,.5795]},
+  Pick_Face_Shelf_and_Uprights: {label:'Shelf frame', point:[-1.18,.94,.671]},
+  Reference_Pressure_Dial: {label:'Reference gauge', point:[.24,.93,.047]},
+  Instrument_Under_Test: {label:'Field gauge', point:[.76,.93,.047]},
+  Portable_Calibration_Test_Stand: {label:'Test manifold', point:[-.44,.47,.135]},
+  Crawler_Eddy_Current_Probe: {label:'Eddy-current probe', point:[1.14,.4,.076]},
+  Crawler_Optical_Carriage: {label:'Optical carriage', point:[.56,.972,.03]},
+  Crawler_Magnetic_Drive_Chassis: {label:'Drive chassis', point:[-.78,.23,.782]},
+  Banco_Alignment_Fixture: {label:'Guide pins', point:[.93,.75,.582]},
+  Banco_Radiator_Core: {label:'Tubes and header', point:[-.48,.5985,.39]},
+  Furnace_Brazing_Carrier: {label:'Furnace carrier', point:[.85,.14,.92]},
+  Cl2_MFC_Valve: {point:[1.97,2.45,.1825]},
+  RF_Match_Network: {point:[.15,3.49,.265]},
+  Pendulum_Throttle_Valve: {point:[1.92646,.912,.7009]},
+  ESC_Helium_Chuck: {point:[0,1.59,1.19]},
+  Wafer_300mm: {point:[.51,1.681,.71]},
+  RF_Power_Supply: {point:[-.37,3.32,.4675]},
+  Showerhead_Electrode_Gap: {point:[0,2.393,1.142], attachment:'Deposition_Electrode_Insert'},
+  Gas_Mixing_Manifold_SiH4_N2O: {point:[1.83,2.34,.24]},
+  Heated_Platen_300mm: {point:[0,1.55,1.20]},
+  Wafer_Film: {point:[0,1.704,1.114]},
 };
+
+export function inspectionTargets(root, station, role) {
+  const parts = station === 'bridge' ? roles.find(item => item.id === role).subparts : stations[station].parts;
+  return parts.flatMap(([id, title]) => {
+    const group = root.getObjectByName(id);
+    const {label = title, point, attachment} = pinDetails[id] ?? {};
+    const node = attachment ? group?.getObjectByName(attachment) : group;
+    if (!node || !(point ?? node.userData.pin)) return [];
+    return [{id, label, title, group, node, anchor:vector(point ?? node.userData.pin)}];
+  });
+}
+
+export function pickedPart(mesh, targets) {
+  // Nested components (such as a supply on the chamber lid) own their own hits.
+  for (let node = mesh; node; node = node.parent) {
+    const part = targets.find(target => target.group === node);
+    if (part) return part;
+  }
+  return null;
+}
+
+// Match SHOWERHEAD_RINGS in the geometry generator. Each marker starts at a
+// real opening. Its path represents distribution, not a fluid dynamics solve.
+export function distributorPorts() {
+  return [[.20,8],[.43,16],[.65,24],[.85,32],[1.02,38]].flatMap(([r,n]) =>
+    Array.from({length:n}, (_,i) => [r*Math.cos(2*Math.PI*i/n),-r*Math.sin(2*Math.PI*i/n)]));
+}
+
+// The drilled plate has long, thin triangles. The bundled renderer sometimes
+// returns a null interpolated normal on an edge hit. Picking only needs the
+// position. Share the original vertices, with no change to the displayed mesh.
+export function preparePlatePicking(root) {
+  root.getObjectByName('Perforated_Gas_Distributor_Face')?.traverse(mesh => {
+    if (!mesh.isMesh) return;
+    const source = mesh.geometry;
+    const coordinates = new THREE.BufferGeometry();
+    coordinates.setAttribute('position',source.getAttribute('position'));
+    coordinates.setIndex(source.index);
+    coordinates.groups = source.groups;
+    const proxy = new THREE.Mesh(coordinates, mesh.material);
+    mesh.raycast = (ray, hits) => {
+      proxy.matrixWorld.copy(mesh.matrixWorld);
+      const start = hits.length;
+      proxy.raycast(ray,hits);
+      for (let i=start; i<hits.length; i++) hits[i].object = mesh;
+    };
+  });
+}
+
+function makeGasPaths() {
+  const ports = distributorPorts();
+  const geometry = new THREE.BufferGeometry();
+  const positions = new THREE.BufferAttribute(new Float32Array(ports.length * 6), 3)
+    .setUsage(THREE.DynamicDrawUsage);
+  geometry.setAttribute('position', positions);
+  const material = new THREE.LineBasicMaterial({transparent:true, opacity:.8, depthWrite:false,
+    blending:THREE.AdditiveBlending, toneMapped:false});
+  const lines = new THREE.LineSegments(geometry, material);
+  lines.frustumCulled = false;
+  lines.raycast = () => {};
+  lines.visible = false;
+  function position(phase, warning) {
+    material.color.setHex(warning ? 0xff9f43 : 0x6de5fc);
+    for (let i = 0; i < ports.length; i++) {
+      const [x,z] = ports[i];
+      const progress = (phase + i * .61803398875) % 1;
+      const top = 2.442 - progress * .635;
+      positions.setXYZ(i*2,x,top,z);
+      positions.setXYZ(i*2+1,x,top-.087,z);
+    }
+    positions.needsUpdate = true;
+  }
+  return {lines, position};
+}
 
 function studio(renderer) {
   const width = 512, height = 256;
@@ -59,12 +156,64 @@ function studio(renderer) {
   return target;
 }
 
+// Separate the outer hardware first, then the layers beneath it. Each group
+// uses the inspection travel authored in the model, in its parent's coordinates.
+const sequences = {
+  etch: [
+    ['Gas inlet and exhaust', 'Cl2_MFC_Valve', 'Pendulum_Throttle_Valve'],
+    ['Lid and power matching network', 'Etch_Showerhead_Lid', 'RF_Match_Network'],
+    ['Viewing ring and plasma', 'Plasma_Viewport_Ring', 'Etch_Discharge'],
+    ['Silicon wafer', 'Wafer_300mm'],
+    ['Helium-cooled chuck', 'ESC_Helium_Chuck'],
+  ],
+  deposition: [
+    ['Gas mixing manifold', 'Gas_Mixing_Manifold_SiH4_N2O'],
+    ['Showerhead and power supply', 'Showerhead_Electrode_Gap', 'RF_Power_Supply', 'Plasma_Glow'],
+    ['Coated wafer', 'Wafer_Film'],
+    ['Heated platen', 'Heated_Platen_300mm'],
+  ],
+  generac: [
+    ['Finned cover', 'Inverter_Gasketed_Lid'],
+    ['Circuit board', 'Inverter_Circuit_Carrier'],
+  ],
+  banco: [
+    ['Guide pins', 'Banco_Alignment_Fixture'],
+    ['Tubes and header', 'Banco_Radiator_Core'],
+  ],
+  larsen: [
+    ['Eddy-current probe', 'Crawler_Eddy_Current_Probe'],
+    ['Optical carriage', 'Crawler_Optical_Carriage'],
+  ],
+  vindeep: [
+    ['Field gauge', 'Instrument_Under_Test'],
+    ['Reference gauge', 'Reference_Pressure_Dial'],
+  ],
+  usc: [
+    ['Upper shelf', 'Warehouse_Upper_Deck'],
+    ['Fast-pick bin', 'Warehouse_Stock_Bin'],
+    ['Count bin', 'Warehouse_Count_Bin'],
+  ],
+};
+
+// Derive every offset from absolute progress so seeking and reversing retrace
+// the same path, even when the browser skips frames.
+export function sequencePose(id, fraction) {
+  const groups = sequences[id];
+  const progress = clamp(fraction,0,1);
+  const phase = progress * groups.length;
+  const label = progress === 0 ? 'rest' : progress === 1 ? 'apart' : groups[Math.floor(phase)][0];
+  const travel = new Map();
+  groups.forEach(([, ...parts], index) => {
+    const amount = THREE.MathUtils.smoothstep(phase, index, index + 1);
+    for (const part of parts) travel.set(part, amount);
+  });
+  return {progress, label, travel};
+}
+
 function collectModel(obj) {
-  const groups = new Map();
   const moves = [];
   const meshes = [];
   obj.traverse(node => {
-    if (node.userData.pin) groups.set(node.name, node);
     if (node.userData.explode) {
       moves.push({
         node, rest:node.position.clone(), delta:vector(node.userData.explode),
@@ -102,7 +251,8 @@ function collectModel(obj) {
     move.anchor = node.userData.pin ? vector(node.userData.pin) :
       node.worldToLocal(new THREE.Box3().setFromObject(node).getCenter(new THREE.Vector3()));
   }
-  return {obj, groups, moves, meshes};
+  preparePlatePicking(obj);
+  return {obj, moves, meshes};
 }
 
 export function createScene(container, onPick, status) {
@@ -122,6 +272,9 @@ export function createScene(container, onPick, status) {
   lines.setAttribute('aria-hidden','true');
   container.append(lines);
   const scene = new THREE.Scene();
+  const paths = makeGasPaths();
+  scene.add(paths.lines);
+  let gasPosition = null, animateGas = false;
   const environment = studio(renderer);
   scene.environment = environment.texture;
   scene.environmentIntensity = .93;
@@ -159,6 +312,8 @@ export function createScene(container, onPick, status) {
   let stationId, model, visibleRoot, activePart, activeSubpart = null, role = 'generac', revision = 0;
   const driftParts = ['Cl2_MFC_Valve','Pendulum_Throttle_Valve'];
   let zoom = 1, spread = 0, targetSpread = 0, recipe, responses, excursion = false, excursionParts = driftParts;
+  let sequence = null;
+  const sequenceId = () => stationId === 'bridge' ? role : stationId;
   let closeUp = false;
   let graphicsLost = false;
   let storyState = null;
@@ -172,18 +327,14 @@ export function createScene(container, onPick, status) {
     for (; node; node = node.parent) if (use(node)) return node;
     return null;
   }
-  function selectability(node) {
-    const parts = stations[stationId].parts;
-    return ancestors(node, n => parts.some(([id]) => id === n.name));
-  }
   function paintMaterials() {
     if (!model) return;
     const bridge = stationId==='bridge';
     for (const mesh of model.meshes) {
-      const group = selectability(mesh);
-      const alert = excursion && stationId==='etch' && excursionParts.includes(group?.name);
-      const inSelectedSubpart = stationId==='bridge' && Boolean(activeSubpart && ancestors(mesh, n => n.name === activeSubpart));
-      const highlight = stationId==='bridge' ? inSelectedSubpart : activePart===group?.name;
+      const part = pickedPart(mesh,pins);
+      const alert = excursion && stationId==='etch' && excursionParts.includes(part?.id);
+      const highlight = part && part.id === (bridge ? activeSubpart : activePart) &&
+        (part.node === part.group || ancestors(mesh, n => n === part.node));
       mesh.castShadow = mesh.userData.materialList.every(mat => !mat.userData.restTransparent);
       for (const mat of mesh.userData.materialList) {
         mat.opacity = mat.userData.restOpacity ?? 1;
@@ -254,8 +405,10 @@ export function createScene(container, onPick, status) {
   }
   function arrange() {
     if (!model) return;
-    for (const {node,rest,delta,inspection} of model.moves) {
-      node.position.copy(rest).addScaledVector(storyState ? delta : inspection,spread);
+    for (const move of model.moves) {
+      const {node,rest,delta,inspection} = move;
+      move.amount = !storyState && sequence ? sequence.travel.get(node.name) ?? 0 : spread;
+      node.position.copy(rest).addScaledVector(storyState ? delta : inspection,move.amount);
     }
     if (stationId==='deposition' && recipe) {
       const gapChange = ((recipe.spacing-425)/150)*.14;
@@ -273,7 +426,7 @@ export function createScene(container, onPick, status) {
     updateGuides();
   }
   function updateGuides() {
-    guides.visible = !storyState && !closeUp && spread > .07;
+    guides.visible = !storyState && !closeUp && (sequence ? sequence.progress > 0 : spread > .07);
     if (!guides.visible) return;
     const capacity = model.moves.length * 2;
     let position = guideGeometry.getAttribute('position');
@@ -286,10 +439,11 @@ export function createScene(container, onPick, status) {
       guideGeometry.setAttribute('lineDistance',distance);
     }
     let vertex = 0;
-    for (const {node,inspection,anchor} of model.moves) {
+    for (const {node,inspection,anchor,amount} of model.moves) {
+      if (amount === 0) continue;
       if (!ancestors(node, parent => parent === visibleRoot)) continue;
       node.localToWorld(guideTo.copy(anchor));
-      node.parent.worldToLocal(guideFrom.copy(guideTo)).addScaledVector(inspection,-spread);
+      node.parent.worldToLocal(guideFrom.copy(guideTo)).addScaledVector(inspection,-amount);
       node.parent.localToWorld(guideFrom);
       position.setXYZ(vertex,guideFrom.x,guideFrom.y,guideFrom.z);
       distance.setX(vertex++,0);
@@ -305,12 +459,8 @@ export function createScene(container, onPick, status) {
     lines.replaceChildren();
     pins = [];
     if (!model) return;
-    for (const [id,label] of stations[stationId].parts) {
-      if (stationId==='bridge' && id!==roleGroups[role]) continue;
-      const node = model.groups.get(id);
-      if (!node) continue;
-      const anchorMove = stationId==='bridge' &&
-        model.moves.find(move => move.node.name===bridgePinTargets[role]);
+    for (const part of inspectionTargets(visibleRoot,stationId,role)) {
+      const {id,label,title} = part;
       const shape = document.createElementNS(ns,'g');
       const path = document.createElementNS(ns,'path');
       const dot = document.createElementNS(ns,'circle');
@@ -319,20 +469,20 @@ export function createScene(container, onPick, status) {
       lines.append(shape);
       const button = document.createElement('button');
       button.className = 'part-pin';
+      button.hidden = true;
       button.textContent = label;
+      button.title = title;
       button.dataset.part = id;
       button.addEventListener('click',() => onPick(id));
       container.append(button);
-      pins.push({
-        id, node:anchorMove ? anchorMove.node : node,
-        anchor:anchorMove ? anchorMove.anchor : vector(node.userData.pin),shape,path,dot,button,
-      });
+      pins.push({...part,shape,path,dot,button});
     }
   }
   function placePins(w,h) {
     const placed = [];
-    const maxLabels = w<430 ? 2 : w<700 ? 3 : 5;
-    const priority = [...pins].sort((a,b) => Number(b.id===activePart)-Number(a.id===activePart));
+    const focus = stationId === 'bridge' ? activeSubpart : activePart;
+    const maxLabels = closeUp && focus ? 1 : stationId === 'bridge' ? 3 : w<430 ? 2 : w<700 ? 3 : 5;
+    const priority = [...pins].sort((a,b) => Number(b.id===focus)-Number(a.id===focus));
     for (const [index,pin] of priority.entries()) {
       const screen = pin.node.localToWorld(pin.anchor.clone()).project(camera);
       const x = (screen.x+1)*w/2, y = (1-screen.y)*h/2;
@@ -340,8 +490,13 @@ export function createScene(container, onPick, status) {
       pin.button.hidden = !show;
       pin.shape.style.display = show ? '' : 'none';
       if (!show) continue;
-      pin.button.setAttribute('aria-pressed',String(pin.id===activePart));
-      pin.shape.classList.toggle('chosen',pin.id===activePart);
+      pin.button.setAttribute('aria-pressed',String(pin.id===focus));
+      const compact = {Cl2_MFC_Valve:'Chlorine valve',RF_Match_Network:'Power matching',
+        ESC_Helium_Chuck:'Wafer support',Showerhead_Electrode_Gap:'Electrode',
+        Gas_Mixing_Manifold_SiH4_N2O:'Gas mixer',RF_Power_Supply:'Power supply'};
+      const label = w < 430 ? compact[pin.id] ?? pin.label : pin.label;
+      if (pin.button.textContent !== label) pin.button.textContent = label;
+      pin.shape.classList.toggle('chosen',pin.id===focus);
       placed.push({...pin,x,y,left:x<w*.5});
     }
     for (const left of [true,false]) {
@@ -365,7 +520,7 @@ export function createScene(container, onPick, status) {
   function frameModel(w,h) {
     const focus = stationId==='bridge' ? activeSubpart : activePart;
     const target = closeUp && focus
-      ? visibleRoot.getObjectByName(focus) ?? visibleRoot
+      ? pins.find(pin => pin.id === focus)?.node ?? visibleRoot.getObjectByName(focus) ?? visibleRoot
       : visibleRoot;
     const bounds = new THREE.Box3().setFromObject(target);
     const center = bounds.getCenter(new THREE.Vector3());
@@ -382,7 +537,8 @@ export function createScene(container, onPick, status) {
     const size = cameraBounds.getSize(new THREE.Vector3());
     const midpoint = cameraBounds.getCenter(new THREE.Vector3());
     const aspect = w/h;
-    const usage = !storyState && spread > .07 ? .86 : .79;
+    const usage = storyState ? .79 : sequence ? .79 + .07 * THREE.MathUtils.smoothstep(sequence.progress,0,.16)
+      : spread > .07 ? .86 : .79;
     const half = Math.max(size.y/usage,size.x/(aspect*.86))*.5/zoom;
     Object.assign(camera,{left:midpoint.x-half*aspect,right:midpoint.x+half*aspect,
       top:midpoint.y+half,bottom:midpoint.y-half});
@@ -404,19 +560,30 @@ export function createScene(container, onPick, status) {
     const dt = Math.min(.05,(now-previous)/1000);
     previous = now;
     const remainder = targetSpread-spread;
-    spread = motion.matches || Math.abs(remainder)<.001 ? targetSpread : spread+remainder*(1-Math.exp(-14*dt));
+    spread = sequence || motion.matches || Math.abs(remainder)<.001 ? targetSpread : spread+remainder*(1-Math.exp(-14*dt));
     arrange();
     frameModel(w,h);
+    const flowing = !sequence?.progress && stationId === 'etch' && gasPosition !== null && gasPosition < holdWafer &&
+      spread < .001 && targetSpread === 0 && !closeUp;
+    const animate = flowing && animateGas && !motion.matches && !document.hidden;
+    paths.lines.visible = flowing;
+    if (flowing) paths.position(animate ? now / 1150 : gasPosition / 11, gasPosition >= firstWarning);
+    canvas.dataset.gas = flowing ? (animate ? 'moving' : 'still') : 'off';
     // Apply the same antialiasing budget to every assembly, including the two chambers.
-    const ratio = Math.min(Math.max(devicePixelRatio, 1.5), 2.5, 3840 / w, 2160 / h);
+    const ratio = sequence ? Math.min(1.5,devicePixelRatio,1000/w,760/h)
+      : Math.min(Math.max(devicePixelRatio, 1.5), 2.5, 3840 / w, 2160 / h);
     setDrawSize(w,h,ratio);
     renderer.render(scene,camera);
     placePins(w,h);
-    canvas.dataset.explode = spread.toFixed(3);
-    if (spread!==targetSpread) request();
+    canvas.dataset.explode = (sequence?.progress ?? spread).toFixed(3);
+    canvas.dataset.sequence = sequence?.label ?? 'rest';
+    if (spread!==targetSpread || animate) request();
   }
+  document.addEventListener('visibilitychange',request);
+  motion.addEventListener('change',request);
   function beginStory() {
     if (!visibleRoot || graphicsLost || storyState) return false;
+    paths.lines.visible = false;
     storyState = {station:stationId, direction:direction.clone(), spread, targetSpread, zoom, closeUp,
       activePart, activeSubpart, excursion, excursionParts, recipe, responses};
     cancelAnimationFrame(frame);
@@ -566,6 +733,7 @@ export function createScene(container, onPick, status) {
   }
   function useRole(next) {
     if (!roleGroups[next]) return;
+    if (role !== next) sequence = null;
     role = next;
     activeSubpart = null;
     applyRole();
@@ -579,14 +747,19 @@ export function createScene(container, onPick, status) {
     visibleRoot = model.obj.getObjectByName(roleGroups[role]) ?? model.obj;
     activePart = roleGroups[role];
     canvas.dataset.role = role;
-    paintMaterials();
     rebuildPins();
+    paintMaterials();
     request();
   }
   async function show(id) {
     const ticket = ++revision;
+    sequence = null;
+    canvas.dataset.sequence = 'rest';
+    gasPosition = null;
+    animateGas = false;
+    paths.lines.visible = false;
     if (graphicsLost) {
-      status('Studio still',true);
+      status('Studio still',true,true);
       return;
     }
     if (model) scene.remove(model.obj);
@@ -643,7 +816,7 @@ export function createScene(container, onPick, status) {
     revision++;
     cancelAnimationFrame(frame);
     frame = 0;
-    status('Studio still',true);
+    status('Studio still',true,true);
   });
   canvas.addEventListener('pointerdown',event => {
     if (event.button!==0) return;
@@ -661,8 +834,8 @@ export function createScene(container, onPick, status) {
       const rect = canvas.getBoundingClientRect();
       ray.setFromCamera({x:(event.clientX-rect.left)*2/rect.width-1,y:1-(event.clientY-rect.top)*2/rect.height},camera);
       const hits = ray.intersectObject(visibleRoot,true);
-      const selected = hits.map(hit => selectability(hit.object)).find(Boolean);
-      if (selected) onPick(selected.name);
+      const selected = hits.map(hit => pickedPart(hit.object,pins)).find(Boolean);
+      if (selected) onPick(selected.id);
     }
     drag = null;
   });
@@ -686,9 +859,16 @@ export function createScene(container, onPick, status) {
     },
     setCloseUp(value){closeUp=value;zoom=1;request();},
     setRecipe(next,values){recipe=next;responses=values;updateFilm();request();},
+    setGas(position, animate){gasPosition=position;animateGas=animate;request();},
     setExcursion(active, parts){excursion=active;excursionParts=parts?.length?parts:driftParts;paintMaterials();request();},
     setPins(show){labels=show;request();},
     setView(view){direction.copy(vector(views[view]).normalize());zoom=1;request();},
-    setExplosion(fraction){targetSpread=clamp(fraction,0,1);request();},
+    sequenceLabels(){return sequences[sequenceId()].map(([label])=>label);},
+    setSequence(fraction){
+      sequence = fraction === null ? null : sequencePose(sequenceId(),fraction);
+      request();
+      return sequence?.label ?? 'rest';
+    },
+    setExplosion(fraction){sequence=null;targetSpread=clamp(fraction,0,1);request();},
   };
 }

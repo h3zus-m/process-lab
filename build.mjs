@@ -23,6 +23,7 @@ export const runtimeFiles = [
   'styles.css',
   'panels.css',
   'app.js',
+  'tour.js',
   'assembly-controls.js',
   'models.js',
   'station-panels.js',
@@ -41,6 +42,9 @@ export const runtimeFiles = [
   'figures/spc_control_charts.png',
   'advisor.js',
   'data/chamber-evidence.js',
+  'data/recipe-trials.bin',
+  'data/recipe.wasm',
+  'lab.css',
   'vendor/three.module.min.js',
   'vendor/GLTFLoader.js',
   'vendor/BufferGeometryUtils.js',
@@ -106,6 +110,11 @@ for (const relative of runtimeFiles) {
   const source = path.join(root, relative);
   if (!fs.statSync(source).isFile()) {
     throw new Error(`Missing runtime file: ${relative}`);
+  }
+  if (relative.endsWith('.wasm')) {
+    const bytes = fs.readFileSync(source);
+    if (!WebAssembly.validate(bytes) || /\.debug_|[a-z]:[\\/]/i.test(bytes.toString('latin1')))
+      throw new Error('Recompile a valid, stripped WebAssembly module.');
   }
   if (textExtensions.has(path.extname(source)) && !relative.startsWith('vendor/') && !relative.startsWith('fonts/')) {
     const text = fs.readFileSync(source, 'utf8');
